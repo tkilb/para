@@ -92,25 +92,10 @@ func updateSkillName(st store.Store, rel, oldStem, newStem string, always bool) 
 	if err != nil {
 		return undo.Action{}, err
 	}
-	n := store.ParseNote(filepath.Base(rel), before)
-	if !n.HasFrontmatter || n.FrontmatterErr != nil || n.Frontmatter == nil {
-		return undo.Action{}, nil
-	}
-	cur := getScalar(n.Frontmatter, "name")
-	if !always && cur != "" && cur != oldStem {
-		return undo.Action{}, nil
-	}
-	n.Frontmatter.SetString("name", newStem)
-	raw, err := n.Frontmatter.Marshal()
-	if err != nil {
+	after, ok, err := setNameInData(filepath.Base(rel), before, newStem, oldStem, always)
+	if err != nil || !ok {
 		return undo.Action{}, err
 	}
-	body := strings.TrimLeft(n.Body, "\r\n")
-	var after []byte
-	after = append(after, "---\n"...)
-	after = append(after, raw...)
-	after = append(after, "---\n\n"...)
-	after = append(after, body...)
 
 	if err := os.WriteFile(abs, after, info.Mode().Perm()); err != nil {
 		return undo.Action{}, err
@@ -138,6 +123,31 @@ func updateSkillName(st store.Store, rel, oldStem, newStem string, always bool) 
 			return nil
 		},
 	}, nil
+}
+
+// setNameInData rewrites the frontmatter name property of a skill file to
+// newStem, keeping every other property. ok is false when the file has no
+// valid frontmatter, or, unless always is set, when its name is neither blank
+// nor oldStem.
+func setNameInData(filename string, before []byte, newStem, oldStem string, always bool) (after []byte, ok bool, err error) {
+	n := store.ParseNote(filename, before)
+	if !n.HasFrontmatter || n.FrontmatterErr != nil || n.Frontmatter == nil {
+		return nil, false, nil
+	}
+	cur := getScalar(n.Frontmatter, "name")
+	if !always && cur != "" && cur != oldStem {
+		return nil, false, nil
+	}
+	n.Frontmatter.SetString("name", newStem)
+	raw, err := n.Frontmatter.Marshal()
+	if err != nil {
+		return nil, false, err
+	}
+	after = append(after, "---\n"...)
+	after = append(after, raw...)
+	after = append(after, "---\n\n"...)
+	after = append(after, strings.TrimLeft(n.Body, "\r\n")...)
+	return after, true, nil
 }
 
 // TrashInStore moves the given skill filenames into .para/trash as a single
@@ -286,10 +296,8 @@ func ExecutePaste(srcStore, dstStore store.Store, plan PastePlan, cut bool) (und
 		// If duplicating (e.g. foo.md -> foo_1.md), update the skill's name to match the new stem.
 		if it.Duplicate {
 			newStem := stemOf(it.DstFilename)
-			if parsed, pErr := Parse(it.SrcFilename, data); pErr == nil || errors.Is(pErr, ErrEmptyBody) {
-				parsed.Name = newStem
-				parsed.Filename = it.DstFilename
-				data = Format(parsed)
+			if renamed, ok, rErr := setNameInData(it.SrcFilename, data, newStem, "", true); rErr == nil && ok {
+				data = renamed
 			}
 		}
 

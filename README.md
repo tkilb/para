@@ -142,12 +142,36 @@ Every long list (the PARA panel, the finders, the text search and the pickers) s
 | `o` | Open the web address in the selected note's `source` in the browser; on an image or an image tab, open the image in the system's preferred viewer |
 | `ctrl+y` | Glossary: fuzzy-pick a term from `glossary.yaml` in the notebook root (listed alphabetically by term, ignoring case, whatever order the file has), a YAML mapping of term to definition (for example `PARA: Projects, Areas, Resources, Archive`). A term with several meanings, such as a three letter acronym, holds a list (`NAM:` then `- National Account Manager` and `- Not Actual Mileage` on indented lines) and shows as one row per meaning; adding a term that exists adds another meaning, and only an identical term and definition is refused. Typing also searches the definitions: a match in the term ranks first, then one in the first line of the definition, then one in the rest of it (whole text, ignoring case). `enter` shows the whole definition; `ctrl+n` adds a term, `ctrl+e` edits the highlighted one and `ctrl+x` deletes it (that meaning only, after a confirmation; `u` does not undo it). A new or edited term opens `$EDITOR` on a short buffer, as lazytask does: a `Term:` line, then `Definition:` with the text after it, which may run over as many lines as you like. Save and quit to store it; an empty definition is stored as blank, a buffer with no term is refused, and an editor that exits with an error cancels the edit. A Definition pane under the list shows the whole wrapped definition of the highlighted term, with the first line break doubled so the first line stands apart. Comments and the order of the other terms in the file are kept. A missing file is an empty glossary, created by the first add; a file that is not a mapping of text or lists of text is left untouched and reported |
 | `ctrl+t` | Append a template to the end of the selected note (choose it in a picker; `u` undoes it) |
-| `ctrl+s` | Summon skills / prompts: choose a notebook skill to run on the selected note (`mode: note`), interactively (`mode: interactive`), or as a custom import (`mode: import`) |
+| `ctrl+s` | Summon skills / prompts: choose a notebook skill to run on the selected note (`mode: note`), interactively (`mode: interactive`), as a custom import (`mode: import`), or through a pop-up form (`mode: form`) |
 | `b` / `t` / `T` | Open yesterday's / today's / tomorrow's daily note |
 | `u` / `ctrl+r` | Undo / redo |
 | `ctrl+g` | Open [lazygit](https://github.com/jesseduffield/lazygit) in the open notebook's folder, so a commit needs no `cd`. para hands the terminal over until you quit lazygit, then refreshes from disk and re-reads the git state in the status bar. lazygit must be on your `PATH` |
 | `ctrl+l` | Refresh from disk |
 | `ctrl+z` | Suspend |
+
+**Form skills.** A skill with `mode: form` opens a pop-up form like Add Note and saves a new note from the answers. Its frontmatter defines the input form; its body is the note template:
+
+```yaml
+---
+name: pto
+mode: form
+dest: areas/hr/time-off          # folder from the notebook root, created if missing; omit to use the folder PARA shows
+filename: "PTO {{start}}{{#if end}} to {{end}}{{/if}}"
+tags: [pto, "{{type}}"]          # may use placeholders; blanks and repeats are dropped
+fields:
+  - name: start                  # letters, digits and _; used as {{start}}
+    label: Start date            # optional; defaults to the name
+    type: date                   # text (default), date (YYYY-MM-DD), number or choice
+    required: true
+    default: today               # "today" works for a date field
+  - name: type
+    type: choice
+    choices: [pto, sick, holiday, other]
+---
+PTO {{type}} from {{start}}.
+```
+
+`{{field}}` is replaced by the answer, and `{{#if field}}text{{/if}}` keeps its text only when the answer is not blank. Any other `{{word}}` stays as written. A taken file name gets a number (`PTO 2026-12-24 2.md`), `u` undoes the new note, and the note has no kind.
 
 In every picker, type to narrow the list (words separated by spaces must all match), move with `↑`/`↓`, page with `pgup`/`pgdown` or `ctrl+u`/`ctrl+d`, choose with `enter`, cancel with `esc`.
 

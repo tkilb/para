@@ -33,6 +33,7 @@ import (
 	"github.com/tkilb/para/internal/ui/picker"
 	"github.com/tkilb/para/internal/ui/popup"
 	"github.com/tkilb/para/internal/ui/related"
+	"github.com/tkilb/para/internal/ui/skillform"
 	skillsui "github.com/tkilb/para/internal/ui/skills"
 	"github.com/tkilb/para/internal/ui/statusbar"
 	"github.com/tkilb/para/internal/ui/title"
@@ -267,6 +268,9 @@ type model struct {
 	// form is the open quick-capture form; formSave handles its texts.
 	form     *noteform.Model
 	formSave func(model, noteform.Values) (model, tea.Cmd)
+	// skillForm is the open pop-up of a form skill; skillFormSave handles it.
+	skillForm     *skillform.Model
+	skillFormSave func(model, map[string]string) (model, tea.Cmd)
 	// question is a yes/no question owned by the root model, with what to do
 	// on yes (the para panel's own questions use pending instead).
 	question *question
@@ -469,6 +473,10 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			f := m.form.Resize(m.width, m.height)
 			m.form = &f
 		}
+		if m.skillForm != nil {
+			f := m.skillForm.Resize(m.width, m.height)
+			m.skillForm = &f
+		}
 		if m.clipForm != nil {
 			f := m.clipForm.Resize(m.width, m.height)
 			m.clipForm = &f
@@ -539,6 +547,11 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.form = &f
 			return m, cmd
 		}
+		if m.skillForm != nil {
+			f, cmd := m.skillForm.Blink(msg)
+			m.skillForm = &f
+			return m, cmd
+		}
 		if m.clipForm != nil {
 			f, cmd := m.clipForm.Blink(msg)
 			m.clipForm = &f
@@ -562,8 +575,10 @@ func (m model) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case m.showingHelp:
 			return m.updateHelp(msg), nil
-		case m.question != nil && m.form != nil:
+		case m.question != nil && (m.form != nil || m.skillForm != nil):
 			return m.answerQuestion(key)
+		case m.skillForm != nil:
+			return m.skillFormKey(msg)
 		case m.form != nil:
 			return m.formKey(msg)
 		case m.clipForm != nil:

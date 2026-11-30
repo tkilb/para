@@ -258,7 +258,7 @@ func (m model) runHistory(done, failed string, run func() (string, error)) model
 // question, prompt, form, picker, the help or a notification.
 func (m model) overlayOpen() bool {
 	_, notice := m.popups.Current()
-	return m.showingHelp || m.form != nil || m.clipForm != nil || m.picker != nil || m.grep != nil || m.notefind != nil ||
+	return m.showingHelp || m.form != nil || m.skillForm != nil || m.clipForm != nil || m.picker != nil || m.grep != nil || m.notefind != nil ||
 		m.question != nil || m.pending != nil || (m.input != nil && !m.input.inline) || notice
 }
 
@@ -270,6 +270,11 @@ func (m model) overlayModals(view string) string {
 		view = popup.Overlay(view, helppopup.Box(m.helpSections(), m.width, m.height, m.helpScroll, m.helpSearch), m.width, m.height)
 	case m.form != nil:
 		view = popup.Overlay(view, m.form.View(), m.width, m.height)
+		if m.question != nil {
+			view = popup.Overlay(view, popup.ConfirmBox(m.question.prompt, m.width), m.width, m.height)
+		}
+	case m.skillForm != nil:
+		view = popup.Overlay(view, m.skillForm.View(), m.width, m.height)
 		if m.question != nil {
 			view = popup.Overlay(view, popup.ConfirmBox(m.question.prompt, m.width), m.width, m.height)
 		}

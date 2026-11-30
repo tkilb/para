@@ -58,7 +58,7 @@ func (m model) hitAt(x, y int) (hit, bool) {
 
 // modalOpen reports whether a popup, prompt or other modal has the keyboard.
 func (m model) modalOpen() bool {
-	return m.popups.Active() || m.showingHelp || m.form != nil || m.clipForm != nil ||
+	return m.popups.Active() || m.showingHelp || m.form != nil || m.skillForm != nil || m.clipForm != nil ||
 		m.question != nil || m.picker != nil || m.grep != nil || m.notefind != nil || m.pending != nil || m.input != nil
 }
 

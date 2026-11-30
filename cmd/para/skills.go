@@ -94,6 +94,8 @@ func (m model) executeSkill(s skills.Skill) (model, tea.Cmd) {
 		return m.openImportPromptForSkill(s)
 	case skills.ModeInteractive:
 		return m.runInteractiveSkill(s)
+	case skills.ModeForm:
+		return m.openSkillForm(s)
 	case skills.ModeNote:
 		return m.runNoteSkill(s)
 	default:

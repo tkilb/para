@@ -19,10 +19,11 @@ const (
 	ModeNote        Mode = "note"
 	ModeInteractive Mode = "interactive"
 	ModeImport      Mode = "import"
+	ModeForm        Mode = "form"
 )
 
 var (
-	ErrInvalidMode = errors.New("invalid skill mode (must be note, interactive, or import)")
+	ErrInvalidMode = errors.New("invalid skill mode (must be note, interactive, import, or form)")
 	ErrEmptyBody   = errors.New("skill has no body or instructions")
 )
 
@@ -30,6 +31,8 @@ var knownKeys = map[string]bool{
 	"name":        true,
 	"description": true,
 	"mode":        true,
+	"dest":        true,
+	"filename":    true,
 }
 
 // Skill represents a notebook-associated prompt/skill definition.
@@ -38,9 +41,11 @@ type Skill struct {
 	Description string `yaml:"description"`
 	Mode        Mode   `yaml:"mode"`
 	Body        string `yaml:"-"`
-	Filename    string `yaml:"-"`
-	Rel         string `yaml:"-"`
-	Path        string `yaml:"-"`
+	// Form is the form definition of a ModeForm skill.
+	Form     FormSpec `yaml:"-"`
+	Filename string   `yaml:"-"`
+	Rel      string   `yaml:"-"`
+	Path     string   `yaml:"-"`
 }
 
 // stemOf returns filename without a trailing .md extension (case-insensitive).
@@ -72,6 +77,18 @@ func Parse(filename string, data []byte) (Skill, error) {
 	}
 	if n.Frontmatter != nil {
 		for _, prop := range n.Frontmatter.Properties() {
+			switch prop.Key {
+			case "fields":
+				if err := decodeNode(prop.Value, &s.Form.Fields); err != nil {
+					return s, fmt.Errorf("read frontmatter: fields: %w", err)
+				}
+				continue
+			case "tags":
+				if err := decodeNode(prop.Value, &s.Form.Tags); err != nil {
+					return s, fmt.Errorf("read frontmatter: tags: %w", err)
+				}
+				continue
+			}
 			if !knownKeys[prop.Key] {
 				continue
 			}
@@ -90,6 +107,10 @@ func Parse(filename string, data []byte) (Skill, error) {
 				if val != "" {
 					s.Mode = Mode(strings.ToLower(val))
 				}
+			case "dest":
+				s.Form.Dest = val
+			case "filename":
+				s.Form.Filename = val
 			}
 		}
 	}
@@ -99,6 +120,10 @@ func Parse(filename string, data []byte) (Skill, error) {
 	switch s.Mode {
 	case ModeNote, ModeInteractive, ModeImport:
 		// valid
+	case ModeForm:
+		if err := s.Form.Validate(); err != nil {
+			return s, err
+		}
 	default:
 		return s, fmt.Errorf("%w: %q", ErrInvalidMode, s.Mode)
 	}
