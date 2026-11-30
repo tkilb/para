@@ -275,6 +275,9 @@ func (m model) overlayModals(view string) string {
 		}
 	case m.skillForm != nil:
 		view = popup.Overlay(view, m.skillForm.View(), m.width, m.height)
+		if m.skillForm.Picking() {
+			view = popup.Overlay(view, m.skillForm.CalendarView(), m.width, m.height)
+		}
 		if m.question != nil {
 			view = popup.Overlay(view, popup.ConfirmBox(m.question.prompt, m.width), m.width, m.height)
 		}

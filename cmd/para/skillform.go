@@ -68,6 +68,11 @@ func (m model) reopenSkillForm(s skills.Skill, form skillform.Model, v map[strin
 // asking when the form was changed), enter and ctrl+s save, and everything
 // else edits the form.
 func (m model) skillFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.skillForm.Picking() {
+		f, cmd := m.skillForm.Update(msg)
+		m.skillForm = &f
+		return m, cmd
+	}
 	switch msg.String() {
 	case "esc":
 		if m.skillForm.Dirty() {
@@ -79,6 +84,9 @@ func (m model) skillFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.skillForm, m.skillFormSave = nil, nil
 		return m, nil
 	case "enter", "ctrl+s":
+		if msg.String() == "enter" && m.skillForm.InTextArea() {
+			break // enter starts a new line; ctrl+s saves
+		}
 		v, onSave := m.skillForm.Values(), m.skillFormSave
 		m.skillForm, m.skillFormSave = nil, nil
 		return onSave(m, v)

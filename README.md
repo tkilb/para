@@ -161,7 +161,7 @@ tags: [pto, "{{type}}"]          # may use placeholders; blanks and repeats are 
 fields:
   - name: start                  # letters, digits and _; used as {{start}}
     label: Start date            # optional; defaults to the name
-    type: date                   # text (default), date (YYYY-MM-DD), number or choice
+    type: date                   # text (default), textarea (multi-line), date (YYYY-MM-DD), number or choice
     required: true
     default: today               # "today" works for a date field
   - name: type
@@ -171,7 +171,7 @@ fields:
 PTO {{type}} from {{start}}.
 ```
 
-`{{field}}` is replaced by the answer, and `{{#if field}}text{{/if}}` keeps its text only when the answer is not blank. Any other `{{word}}` stays as written. A taken file name gets a number (`PTO 2026-12-24 2.md`), `u` undoes the new note, and the note has no kind.
+`{{field}}` is replaced by the answer, and `{{#if field}}text{{/if}}` keeps its text only when the answer is not blank. Any other `{{word}}` stays as written. A `textarea` field is a taller box where enter starts a new line (`ctrl+s` saves). On a date field, `ctrl+d` opens a calendar (arrows move the day, `[` and `]` the month, `t` is today, enter picks, esc closes); it does nothing on other fields. A taken file name gets a number (`PTO 2026-12-24 2.md`), `u` undoes the new note, and the note has no kind.
 
 In every picker, type to narrow the list (words separated by spaces must all match), move with `↑`/`↓`, page with `pgup`/`pgdown` or `ctrl+u`/`ctrl+d`, choose with `enter`, cancel with `esc`.
 

@@ -21,6 +21,8 @@ const (
 	TypeDate   FieldType = "date"
 	TypeNumber FieldType = "number"
 	TypeChoice FieldType = "choice"
+	// TypeTextarea is multi-line text; the form gives it a taller box.
+	TypeTextarea FieldType = "textarea"
 )
 
 const (
@@ -94,7 +96,7 @@ func (f *FormSpec) Validate() error {
 			return fmt.Errorf("%w: name %q must be letters, digits or _", ErrBadField, fl.Name)
 		case seen[fl.Name]:
 			return fmt.Errorf("%w: %q is repeated", ErrBadField, fl.Name)
-		case !slices.Contains([]FieldType{TypeText, TypeDate, TypeNumber, TypeChoice}, fl.Type):
+		case !slices.Contains([]FieldType{TypeText, TypeDate, TypeNumber, TypeChoice, TypeTextarea}, fl.Type):
 			return fmt.Errorf("%w: %q has unknown type %q", ErrBadField, fl.Name, fl.Type)
 		case fl.Type == TypeChoice && len(fl.Choices) == 0:
 			return fmt.Errorf("%w: %q is a choice with no choices", ErrBadField, fl.Name)

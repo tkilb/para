@@ -9,11 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/tkilb/para/internal/skills"
+	"github.com/tkilb/para/internal/ui/calendar"
 	"github.com/tkilb/para/internal/ui/panel"
 )
 
@@ -23,7 +25,11 @@ const (
 	screenMargin = 8
 	cursorCell   = 1
 	valueLimit   = 500
+	areaLimit    = 20000
+	areaRows     = 4
 	hint         = "(tab/↑↓) move  (enter) save  (esc) cancel"
+	dateHint     = "(ctrl+d) calendar  (tab/↑↓) move  (enter) save  (esc) cancel"
+	areaHint     = "(enter) new line  (ctrl+s) save  (tab) next  (esc) cancel"
 	choiceHint   = "(←/→) change  (type) jump  (enter) save  (esc) cancel"
 	requiredMark = " *"
 )
@@ -33,11 +39,14 @@ type Model struct {
 	name    string
 	fields  []skills.Field
 	inputs  []textinput.Model
-	choice  []int    // chosen index of each choice field
-	typed   []string // letters typed to jump in each choice field
+	areas   []textarea.Model // used by textarea fields only
+	choice  []int            // chosen index of each choice field
+	typed   []string         // letters typed to jump in each choice field
 	focused int
 	width   int
 	initial map[string]string
+	// cal is the open calendar over a date field, or nil.
+	cal *calendar.Model
 }
 
 // New returns a form named name with one box for each field, filled with the
@@ -47,6 +56,7 @@ func New(name string, fields []skills.Field, now time.Time, screenWidth, screenH
 	m := Model{
 		name: name, fields: fields,
 		inputs: make([]textinput.Model, len(fields)),
+		areas:  make([]textarea.Model, len(fields)),
 		choice: make([]int, len(fields)),
 		typed:  make([]string, len(fields)),
 	}
@@ -58,6 +68,9 @@ func New(name string, fields []skills.Field, now time.Time, screenWidth, screenH
 			in.Placeholder = "YYYY-MM-DD"
 		}
 		init := f.Initial(now)
+		if f.Type == skills.TypeTextarea {
+			m.areas[i] = newArea(init)
+		}
 		if f.Type == skills.TypeChoice {
 			m.choice[i] = max(indexOf(f.Choices, init), 0)
 		} else {
@@ -74,9 +87,51 @@ func New(name string, fields []skills.Field, now time.Time, screenWidth, screenH
 // them with the one it came from.
 func (m Model) clone() Model {
 	m.inputs = slices.Clone(m.inputs)
+	m.areas = slices.Clone(m.areas)
 	m.choice = slices.Clone(m.choice)
 	m.typed = slices.Clone(m.typed)
 	return m
+}
+
+// newArea returns a multi-line box holding text.
+func newArea(text string) textarea.Model {
+	a := textarea.New()
+	a.Prompt = ""
+	a.ShowLineNumbers = false
+	a.CharLimit = areaLimit
+	// Keep the cursor line flat so all fields look alike.
+	flat := lipgloss.NewStyle()
+	a.FocusedStyle.CursorLine = flat
+	a.FocusedStyle.CursorLineNumber = flat
+	a.SetValue(text)
+	return a
+}
+
+func (m Model) isArea(i int) bool { return m.fields[i].Type == skills.TypeTextarea }
+
+// InTextArea reports whether a multi-line field has the keyboard, where enter
+// starts a new line instead of saving.
+func (m Model) InTextArea() bool { return m.isArea(m.focused) }
+
+// followCursor scrolls the text area to its cursor right away (the area only
+// loads new text into its viewport when it renders).
+func followCursor(t textarea.Model) textarea.Model {
+	_ = t.View()
+	t, _ = t.Update(nil)
+	return t
+}
+
+// atEdge reports whether an arrow key in direction dir (-1 up, 1 down) should
+// leave the focused multi-line field rather than move its cursor.
+func (m Model) atEdge(dir int) bool {
+	if !m.InTextArea() {
+		return true
+	}
+	a, info := m.areas[m.focused], m.areas[m.focused].LineInfo()
+	if dir < 0 {
+		return a.Line() == 0 && info.RowOffset == 0
+	}
+	return a.Line() == a.LineCount()-1 && info.RowOffset == info.Height-1
 }
 
 func indexOf(list []string, v string) int {
@@ -95,6 +150,8 @@ func (m Model) WithValues(v map[string]string, i int) (Model, tea.Cmd) {
 	for j, f := range m.fields {
 		if f.Type == skills.TypeChoice {
 			m.choice[j] = max(indexOf(f.Choices, v[f.Name]), 0)
+		} else if f.Type == skills.TypeTextarea {
+			m.areas[j].SetValue(v[f.Name])
 		} else {
 			m.inputs[j].SetValue(v[f.Name])
 		}
@@ -119,6 +176,10 @@ func (m Model) Resize(screenWidth, screenHeight int) Model {
 	inner, _ := panel.InnerSize(m.width, 1)
 	for i := range m.inputs {
 		m.inputs[i].Width = inner - cursorCell
+		if m.isArea(i) {
+			m.areas[i].SetWidth(inner)
+			m.areas[i].SetHeight(areaRows)
+		}
 	}
 	return m
 }
@@ -129,6 +190,8 @@ func (m Model) Values() map[string]string {
 	for i, f := range m.fields {
 		if f.Type == skills.TypeChoice {
 			out[f.Name] = f.Choices[m.choice[i]]
+		} else if f.Type == skills.TypeTextarea {
+			out[f.Name] = m.areas[i].Value()
 		} else {
 			out[f.Name] = m.inputs[i].Value()
 		}
@@ -156,33 +219,75 @@ func (m Model) focus(i int) (Model, tea.Cmd) {
 	var cmd tea.Cmd
 	for j := range m.inputs {
 		m.inputs[j].Blur()
+		if m.isArea(j) {
+			m.areas[j].Blur()
+		}
 	}
-	if m.fields[i].Type != skills.TypeChoice {
+	switch {
+	case m.isArea(i):
+		cmd = m.areas[i].Focus()
+	case m.fields[i].Type != skills.TypeChoice:
 		cmd = m.inputs[i].Focus()
 	}
 	return m, cmd
 }
 
-// Update handles a message. Enter, esc and ctrl+s are left to the host.
+// Picking reports whether the calendar is open. While it is, the host must
+// send every key to Update, which uses enter and esc for the calendar.
+func (m Model) Picking() bool { return m.cal != nil }
+
+// updateCalendar sends a key to the open calendar; a picked date fills the
+// focused field.
+func (m Model) updateCalendar(key string) Model {
+	cal, res := m.cal.Update(key)
+	switch res {
+	case calendar.Picked:
+		m.inputs[m.focused].SetValue(cal.Date())
+		m.inputs[m.focused].CursorEnd()
+		m.cal = nil
+	case calendar.Closed:
+		m.cal = nil
+	default:
+		m.cal = &cal
+	}
+	return m
+}
+
+// Update handles a message. Enter, esc and ctrl+s are left to the host,
+// except while the calendar is open (see Picking).
 func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	m = m.clone()
 	n := len(m.fields)
 	if key, ok := msg.(tea.KeyMsg); ok {
+		if m.cal != nil {
+			return m.updateCalendar(key.String()), nil
+		}
 		switch key.String() {
+		case "ctrl+d":
+			// The calendar belongs to date fields only.
+			if m.fields[m.focused].Type == skills.TypeDate {
+				cal := calendar.New(m.inputs[m.focused].Value(), time.Now())
+				m.cal = &cal
+				return m, nil
+			}
 		case "tab":
 			return m.focus((m.focused + 1) % n)
 		case "shift+tab":
 			return m.focus((m.focused + n - 1) % n)
 		case "down":
-			if m.focused < n-1 {
-				return m.focus(m.focused + 1)
+			if m.atEdge(1) {
+				if m.focused < n-1 {
+					return m.focus(m.focused + 1)
+				}
+				return m, nil
 			}
-			return m, nil
 		case "up":
-			if m.focused > 0 {
-				return m.focus(m.focused - 1)
+			if m.atEdge(-1) {
+				if m.focused > 0 {
+					return m.focus(m.focused - 1)
+				}
+				return m, nil
 			}
-			return m, nil
 		}
 	}
 	if m.fields[m.focused].Type == skills.TypeChoice {
@@ -190,6 +295,11 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	var cmd tea.Cmd
+	if m.InTextArea() {
+		m.areas[m.focused], cmd = m.areas[m.focused].Update(msg)
+		m.areas[m.focused] = followCursor(m.areas[m.focused])
+		return m, cmd
+	}
 	m.inputs[m.focused], cmd = m.inputs[m.focused].Update(msg)
 	return m, cmd
 }
@@ -229,6 +339,10 @@ func (m Model) Blink(msg tea.Msg) (Model, tea.Cmd) {
 	m = m.clone()
 	cmds := make([]tea.Cmd, len(m.inputs))
 	for i := range m.inputs {
+		if m.isArea(i) {
+			m.areas[i], cmds[i] = m.areas[i].Update(msg)
+			continue
+		}
 		m.inputs[i], cmds[i] = m.inputs[i].Update(msg)
 	}
 	return m, tea.Batch(cmds...)
@@ -246,19 +360,27 @@ func (m Model) View() string {
 		if f.Required {
 			title += requiredMark
 		}
-		body := m.inputs[i].View()
-		if f.Type == skills.TypeChoice {
+		body, rows := m.inputs[i].View(), 1
+		switch f.Type {
+		case skills.TypeChoice:
 			body = m.choiceLine(i)
+		case skills.TypeTextarea:
+			body, rows = m.areas[i].View(), areaRows
 		}
 		var footer []panel.Footer
-		if i == len(m.fields)-1 {
+		switch {
+		case m.focused == i && f.Type == skills.TypeDate:
+			footer = append(footer, panel.Footer{Right: dateHint, Tint: true})
+		case m.focused == i && f.Type == skills.TypeTextarea:
+			footer = append(footer, panel.Footer{Right: areaHint, Tint: true})
+		case i == len(m.fields)-1:
 			h := hint
 			if f.Type == skills.TypeChoice {
 				h = choiceHint
 			}
 			footer = append(footer, panel.Footer{Right: h, Tint: true})
 		}
-		boxes[i] = panel.Frame(title, body, inner, 1, m.focused == i, footer...)
+		boxes[i] = panel.Frame(title, body, inner, rows, m.focused == i, footer...)
 	}
 	return strings.Join(boxes, "\n")
 }
@@ -270,4 +392,12 @@ func (m Model) choiceLine(i int) string {
 		typed = dim.Render("  [" + m.typed[i] + "]")
 	}
 	return dim.Render("‹ ") + lipgloss.NewStyle().Bold(true).Render(m.fields[i].Choices[m.choice[i]]) + dim.Render(" ›") + typed
+}
+
+// CalendarView draws the open calendar, or "" when it is closed.
+func (m Model) CalendarView() string {
+	if m.cal == nil {
+		return ""
+	}
+	return m.cal.View()
 }

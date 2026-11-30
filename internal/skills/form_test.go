@@ -71,6 +71,7 @@ func TestFormValidate(t *testing.T) {
 		{"no filename", FormSpec{Fields: []Field{{Name: "a"}}}, ErrNoFilename},
 		{"dest escapes", FormSpec{Filename: "x", Dest: "a/../../b", Fields: []Field{{Name: "a"}}}, ErrBadDest},
 		{"ok", FormSpec{Filename: "x", Dest: "/a/b/", Fields: []Field{{Name: "a"}}}, nil},
+		{"textarea ok", FormSpec{Filename: "x", Fields: []Field{{Name: "a", Type: TypeTextarea}}}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -190,4 +191,12 @@ func TestDuplicateKeepsFormDefinition(t *testing.T) {
 	assert.Equal(t, "pto_1", s.Name)
 	assert.Len(t, s.Form.Fields, 5)
 	assert.Equal(t, "/areas/_employee-resources/time-off/", s.Form.Dest)
+}
+
+func TestTextareaKeepsNewlinesInBodyNotName(t *testing.T) {
+	spec := FormSpec{Filename: "N {{a}}", Fields: []Field{{Name: "a", Type: TypeTextarea}}}
+	vals, err := spec.CheckValues(map[string]string{"a": "one\ntwo"})
+	require.NoError(t, err)
+	assert.Equal(t, "one\ntwo", RenderForm("{{a}}", vals))
+	assert.Equal(t, "N one two", mustName(t, spec, vals))
 }
