@@ -70,6 +70,8 @@ func TestFormValidate(t *testing.T) {
 		{"choice without choices", FormSpec{Filename: "x", Fields: []Field{{Name: "a", Type: TypeChoice}}}, ErrBadField},
 		{"no filename", FormSpec{Fields: []Field{{Name: "a"}}}, ErrNoFilename},
 		{"dest escapes", FormSpec{Filename: "x", Dest: "a/../../b", Fields: []Field{{Name: "a"}}}, ErrBadDest},
+		{"after non-date", FormSpec{Filename: "x", Fields: []Field{{Name: "a", Type: TypeDate}, {Name: "b", After: "a"}}}, ErrBadField},
+		{"after unknown", FormSpec{Filename: "x", Fields: []Field{{Name: "b", Type: TypeDate, After: "a"}}}, ErrBadField},
 		{"ok", FormSpec{Filename: "x", Dest: "/a/b/", Fields: []Field{{Name: "a"}}}, nil},
 		{"textarea ok", FormSpec{Filename: "x", Fields: []Field{{Name: "a", Type: TypeTextarea}}}, nil},
 	}
@@ -199,4 +201,32 @@ func TestTextareaKeepsNewlinesInBodyNotName(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "one\ntwo", RenderForm("{{a}}", vals))
 	assert.Equal(t, "N one two", mustName(t, spec, vals))
+}
+
+func TestCheckValuesAfter(t *testing.T) {
+	spec := FormSpec{Filename: "x", Fields: []Field{
+		{Name: "start", Label: "Start date", Type: TypeDate},
+		{Name: "end", Label: "End date", Type: TypeDate, After: "start"},
+	}}
+	require.NoError(t, spec.Validate())
+	tests := []struct {
+		name, start, end, wantErr string
+	}{
+		{"before", "2026-12-24", "2026-12-23", "End date must not be before Start date"},
+		{"same day", "2026-12-24", "2026-12-24", ""},
+		{"later", "2026-12-24", "2026-12-26", ""},
+		{"end blank", "2026-12-24", "", ""},
+		{"start blank", "", "2026-12-23", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := spec.CheckValues(map[string]string{"start": tt.start, "end": tt.end})
+			if tt.wantErr == "" {
+				assert.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			assert.Equal(t, tt.wantErr, err.Error())
+		})
+	}
 }

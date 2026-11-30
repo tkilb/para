@@ -53,6 +53,9 @@ type Field struct {
 	Required bool      `yaml:"required"`
 	Default  string    `yaml:"default"`
 	Choices  []string  `yaml:"choices"`
+	// After names another date field; when both are filled this one must not
+	// be earlier than it, such as an end date after a start date.
+	After string `yaml:"after"`
 }
 
 // Title is the label shown for the field.
@@ -103,11 +106,34 @@ func (f *FormSpec) Validate() error {
 		}
 		seen[fl.Name] = true
 	}
+	if err := f.validateAfter(); err != nil {
+		return err
+	}
 	if strings.TrimSpace(f.Filename) == "" {
 		return ErrNoFilename
 	}
 	if _, err := CleanDest(f.Dest); err != nil {
 		return err
+	}
+	return nil
+}
+
+// validateAfter checks that each After names another date field.
+func (f *FormSpec) validateAfter() error {
+	types := map[string]FieldType{}
+	for _, fl := range f.Fields {
+		types[fl.Name] = fl.Type
+	}
+	for _, fl := range f.Fields {
+		if fl.After == "" {
+			continue
+		}
+		switch {
+		case fl.Type != TypeDate:
+			return fmt.Errorf("%w: %q uses after but is not a date", ErrBadField, fl.Name)
+		case fl.After == fl.Name || types[fl.After] != TypeDate:
+			return fmt.Errorf("%w: %q must come after another date field", ErrBadField, fl.Name)
+		}
 	}
 	return nil
 }
@@ -173,7 +199,23 @@ func (f FormSpec) CheckValues(in map[string]string) (map[string]string, error) {
 		}
 		out[fl.Name] = v
 	}
+	for _, fl := range f.Fields {
+		other := f.fieldTitle(fl.After)
+		// Dates are YYYY-MM-DD, so comparing the text compares the days.
+		if fl.After != "" && out[fl.Name] != "" && out[fl.After] != "" && out[fl.Name] < out[fl.After] {
+			return nil, fmt.Errorf("%s must not be before %s", fl.Title(), other)
+		}
+	}
 	return out, nil
+}
+
+func (f FormSpec) fieldTitle(name string) string {
+	for _, fl := range f.Fields {
+		if fl.Name == name {
+			return fl.Title()
+		}
+	}
+	return name
 }
 
 // RenderForm fills a template from values. {{name}} becomes the field's value
