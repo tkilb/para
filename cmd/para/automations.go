@@ -44,37 +44,77 @@ type automationEditDoneMsg struct {
 	err  error
 }
 
-// summonAutomations opens a fuzzy picker to select an automation to execute.
+// Values of the rows in the automations picker: a folder, the "../" row (with
+// the folder it leaves), and an automation (by key).
+const (
+	pickFolderValue = "dir:"
+	pickUpValue     = "up:"
+	pickKeyValue    = "key:"
+)
+
+// summonAutomations opens a fuzzy picker on the top level of .automations/.
 func (m model) summonAutomations() (model, tea.Cmd) {
-	_, loaded, err := automations.Browse(m.notebookPath(), "") // folders arrive with the folder-aware picker
+	return m.openAutomationPicker("", "")
+}
+
+// openAutomationPicker shows one level of .automations/: in a folder, a "../"
+// row first, then the folders (top level only) and the automations. Typing
+// filters that level only. highlight is the value to start on.
+func (m model) openAutomationPicker(folder, highlight string) (model, tea.Cmd) {
+	folders, loaded, err := automations.Browse(m.notebookPath(), folder)
 	if err != nil {
 		return m.notify(popup.Warning, capitalize(fmt.Sprintf("could not list automations: %s.", err))), nil
 	}
-	if len(loaded) == 0 {
+	if folder == "" && len(folders)+len(loaded) == 0 {
 		return m.notify(popup.Info, "No automations in .automations/ (focus [1] and press a to add one)."), nil
 	}
 
-	items := make([]picker.Item, len(loaded))
-	for i, s := range loaded {
+	items := make([]picker.Item, 0, len(folders)+len(loaded)+1)
+	if folder != "" {
+		items = append(items, picker.Item{Label: "../", Detail: "up", Value: pickUpValue + folder})
+	}
+	for _, f := range folders {
+		items = append(items, picker.Item{Label: textsafe.SingleLine(f) + "/", Detail: "folder", Value: pickFolderValue + f})
+	}
+	for _, s := range loaded {
 		detail := fmt.Sprintf("[%s]", s.Mode)
 		if s.Description != "" {
 			detail += " " + textsafe.SingleLine(s.Description)
 		}
-		items[i] = picker.Item{
+		items = append(items, picker.Item{
 			Label:  textsafe.SingleLine(s.Name),
 			Detail: detail,
-			Value:  s.Filename,
+			Value:  pickKeyValue + s.Key,
+		})
+	}
+	cursor := 0
+	for i, it := range items {
+		if it.Value == highlight {
+			cursor = i
 		}
 	}
 
-	p, cmd := picker.New(automationsPickerTitle, items)
+	title := automationsPickerTitle
+	if folder != "" {
+		title += " / " + textsafe.SingleLine(folder)
+	}
+	p, cmd := picker.New(title, items)
+	p = p.KeepOrder().WithCursor(cursor)
 	m.picker, m.pickerOp = &p, pickAutomation
 	return m, cmd
 }
 
-// onAutomationChosen handles selecting an automation (by filename) from the picker.
-func (m model) onAutomationChosen(filename string) (model, tea.Cmd) {
-	s, err := automations.Load(m.notebookPath(), filename)
+// onAutomationChosen handles a row chosen in the picker: a folder opens, "../"
+// goes up to the top level (on the folder it left), and an automation runs.
+func (m model) onAutomationChosen(value string) (model, tea.Cmd) {
+	switch {
+	case strings.HasPrefix(value, pickFolderValue):
+		return m.openAutomationPicker(strings.TrimPrefix(value, pickFolderValue), "")
+	case strings.HasPrefix(value, pickUpValue):
+		left := strings.TrimPrefix(value, pickUpValue)
+		return m.openAutomationPicker("", pickFolderValue+left)
+	}
+	s, err := automations.Load(m.notebookPath(), strings.TrimPrefix(value, pickKeyValue))
 	if errors.Is(err, automations.ErrEmptyBody) {
 		return m.notify(popup.Warning, "That automation has no instructions yet. Focus [1] and press e to edit it."), nil
 	}
