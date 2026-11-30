@@ -40,16 +40,6 @@ func CleanName(input string) (filename, stem string, err error) {
 	return name, stemOf(name), nil
 }
 
-// RelPath returns the notebook-relative path (.skills/<filename>) for a
-// validated skill name.
-func RelPath(input string) (string, error) {
-	filename, _, err := CleanName(input)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(DirName, filename), nil
-}
-
 // Dir returns the .skills path inside notebookRoot.
 func Dir(notebookRoot string) string {
 	return filepath.Join(notebookRoot, DirName)
@@ -152,56 +142,4 @@ func readSkill(path, filename string) (Skill, error) {
 		return s, parseErr
 	}
 	return s, nil
-}
-
-// Save saves a skill to notebookRoot/.skills, creating the directory if needed.
-// Returns the full path of the saved file.
-func Save(notebookRoot string, s Skill) (string, error) {
-	rawName := s.Filename
-	if rawName == "" {
-		rawName = s.Name
-	}
-	filename, _, err := CleanName(rawName)
-	if err != nil {
-		return "", err
-	}
-
-	dir, err := store.ResolveInRoot(notebookRoot, DirName)
-	if err != nil {
-		return "", err
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", fmt.Errorf("create skills dir: %w", err)
-	}
-
-	path, err := store.ResolveInRoot(notebookRoot, filepath.Join(DirName, filename))
-	if err != nil {
-		return "", err
-	}
-	s.Filename = filename
-	data := Format(s)
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		return "", fmt.Errorf("write skill file: %w", err)
-	}
-
-	return path, nil
-}
-
-// Delete removes a skill file from notebookRoot/.skills.
-func Delete(notebookRoot, filename string) error {
-	clean, _, err := CleanName(filename)
-	if err != nil {
-		return err
-	}
-	path, err := store.ResolveInRoot(notebookRoot, filepath.Join(DirName, clean))
-	if err != nil {
-		return err
-	}
-	if err := os.Remove(path); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%w: %s", ErrNotFound, clean)
-		}
-		return fmt.Errorf("delete skill file: %w", err)
-	}
-	return nil
 }

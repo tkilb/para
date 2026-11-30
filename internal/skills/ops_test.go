@@ -79,13 +79,12 @@ func TestPasteDuplicateAndCrossNotebook(t *testing.T) {
 	stA := store.NewMarkdown(rootA)
 	stB := store.NewMarkdown(rootB)
 
-	_, err := Save(rootA, Skill{
+	writeSkill(t, rootA, Skill{
 		Name:        "review",
 		Description: "Code review prompt",
 		Mode:        ModeInteractive,
 		Body:        "Review carefully.",
 	})
-	require.NoError(t, err)
 
 	// 1. Yank & paste in the same notebook -> creates review_1.md
 	planSame, err := PlanPaste(stA, stA, true, []string{"review.md"}, false)

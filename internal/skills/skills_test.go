@@ -164,10 +164,20 @@ func TestCleanNameAndPathSafety(t *testing.T) {
 	tempDir := t.TempDir()
 	_, err := Load(tempDir, "../evil.md")
 	require.Error(t, err)
-	_, err = Save(tempDir, Skill{Name: "../evil", Body: "x"})
-	require.Error(t, err)
-	err = Delete(tempDir, "../evil.md")
-	require.Error(t, err)
+}
+
+// writeSkill writes s into root/.skills and returns the file's path.
+func writeSkill(t *testing.T, root string, s Skill) string {
+	t.Helper()
+	filename := s.Filename
+	if filename == "" {
+		filename = s.Name + ".md"
+	}
+	dir := filepath.Join(root, DirName)
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	path := filepath.Join(dir, filename)
+	require.NoError(t, os.WriteFile(path, Format(s), 0o644))
+	return path
 }
 
 func TestStoreOperations(t *testing.T) {
@@ -186,8 +196,7 @@ func TestStoreOperations(t *testing.T) {
 		Mode:        ModeNote,
 		Body:        "Prompt B",
 	}
-	p1, err := Save(tempDir, s1)
-	require.NoError(t, err)
+	p1 := writeSkill(t, tempDir, s1)
 	assert.Equal(t, filepath.Join(tempDir, ".skills", "b-skill.md"), p1)
 
 	// Save skill 2
@@ -197,8 +206,7 @@ func TestStoreOperations(t *testing.T) {
 		Mode:        ModeInteractive,
 		Body:        "Prompt A",
 	}
-	_, err = Save(tempDir, s2)
-	require.NoError(t, err)
+	writeSkill(t, tempDir, s2)
 
 	// List should return sorted by name (a-skill, b-skill)
 	list, err = List(tempDir)
@@ -223,17 +231,16 @@ func TestStoreOperations(t *testing.T) {
 	require.Len(t, list, 3)
 	assert.Equal(t, "c-starter", list[2].Name)
 
-	// Delete
-	err = Delete(tempDir, "b-skill.md")
-	require.NoError(t, err)
+	// A removed file leaves the list
+	require.NoError(t, os.Remove(p1))
 
 	list, err = List(tempDir)
 	require.NoError(t, err)
 	require.Len(t, list, 2)
 	assert.Equal(t, "a-skill", list[0].Name)
 
-	// Deleting again should return ErrNotFound
-	err = Delete(tempDir, "b-skill.md")
+	// Loading a missing skill returns ErrNotFound
+	_, err = Load(tempDir, "b-skill.md")
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
