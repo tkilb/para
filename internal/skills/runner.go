@@ -43,7 +43,7 @@ type NoteResult struct {
 }
 
 // ErrNoAgentFound is returned when the configured skills command is not on PATH.
-var ErrNoAgentFound = errors.New("the skills agent command was not found on PATH")
+var ErrNoAgentFound = errors.New("the automation agent command was not found on PATH")
 
 // promptPlaceholder in Runner.Args is replaced by the prompt.
 const promptPlaceholder = "{prompt}"

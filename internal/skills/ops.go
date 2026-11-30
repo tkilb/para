@@ -68,7 +68,7 @@ func RenameInStore(st store.Store, oldFilename, newInput string) (string, undo.A
 		if rbErr := moveAct.Undo(); rbErr != nil {
 			err = errors.Join(err, fmt.Errorf("rollback: %w", rbErr))
 		}
-		return "", undo.Action{}, fmt.Errorf("update skill name: %w", err)
+		return "", undo.Action{}, fmt.Errorf("update automation name: %w", err)
 	}
 	if editAct.Undo != nil {
 		acts = append(acts, editAct)
@@ -177,7 +177,7 @@ func TrashInStore(st store.Store, filenames []string) (undo.Action, error) {
 	}
 	desc := "trash " + filenames[0]
 	if len(filenames) > 1 {
-		desc = fmt.Sprintf("trash %d skills", len(filenames))
+		desc = fmt.Sprintf("trash %d automations", len(filenames))
 	}
 	return undo.Group(desc, done...), nil
 }
@@ -333,7 +333,7 @@ func ExecutePaste(srcStore, dstStore store.Store, plan PastePlan, cut bool) (und
 	}
 	desc := "paste " + firstDst
 	if len(plan.Items) > 1 {
-		desc = fmt.Sprintf("paste %d skills", len(plan.Items))
+		desc = fmt.Sprintf("paste %d automations", len(plan.Items))
 	}
 	return undo.Group(desc, done...), firstDst, nil
 }

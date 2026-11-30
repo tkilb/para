@@ -17,7 +17,7 @@ import (
 // the skill has none. A taken name gets a numeric suffix.
 func CreateFormNote(st store.Store, s Skill, values map[string]string, currentDir string, now time.Time) (NoteResult, error) {
 	if s.Mode != ModeForm {
-		return NoteResult{}, fmt.Errorf("%q is not a form skill", s.Name)
+		return NoteResult{}, fmt.Errorf("%q is not a form automation", s.Name)
 	}
 	if err := s.Form.Validate(); err != nil {
 		return NoteResult{}, err

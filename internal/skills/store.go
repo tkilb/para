@@ -21,9 +21,9 @@ const (
 )
 
 var (
-	ErrNotFound   = errors.New("skill not found")
-	ErrTooLarge   = errors.New("skill file exceeds size limit")
-	ErrNotRegular = errors.New("skill file is not a regular file")
+	ErrNotFound   = errors.New("automation not found")
+	ErrTooLarge   = errors.New("automation file exceeds size limit")
+	ErrNotRegular = errors.New("automation file is not a regular file")
 )
 
 // CleanName validates a user-supplied skill name or filename. It rejects empty
@@ -58,7 +58,7 @@ func List(notebookRoot string) ([]Skill, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read skills directory: %w", err)
+		return nil, fmt.Errorf("read automations directory: %w", err)
 	}
 
 	var skills []Skill
@@ -129,7 +129,7 @@ func readSkill(path, filename string) (Skill, error) {
 
 	data, err := io.ReadAll(io.LimitReader(f, maxSize+1))
 	if err != nil {
-		return Skill{}, fmt.Errorf("read skill file: %w", err)
+		return Skill{}, fmt.Errorf("read automation file: %w", err)
 	}
 	if len(data) > maxSize {
 		return Skill{}, ErrTooLarge

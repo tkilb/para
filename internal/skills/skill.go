@@ -23,8 +23,8 @@ const (
 )
 
 var (
-	ErrInvalidMode = errors.New("invalid skill mode (must be note, interactive, import, or form)")
-	ErrEmptyBody   = errors.New("skill has no body or instructions")
+	ErrInvalidMode = errors.New("invalid automation mode (must be note, interactive, import, or form)")
+	ErrEmptyBody   = errors.New("automation has no body or instructions")
 )
 
 var knownKeys = map[string]bool{

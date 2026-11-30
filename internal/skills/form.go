@@ -32,7 +32,7 @@ const (
 
 var (
 	// ErrNoFields reports a form skill that defines no fields.
-	ErrNoFields = errors.New("form skill needs at least one field")
+	ErrNoFields = errors.New("form automation needs at least one field")
 	// ErrBadField reports an invalid field definition.
 	ErrBadField = errors.New("invalid form field")
 	// ErrBadDest reports a destination folder outside the notebook.
