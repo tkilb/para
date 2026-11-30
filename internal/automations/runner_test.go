@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -249,4 +250,36 @@ func TestRunNoteStopsWhenCancelled(t *testing.T) {
 	for _, e := range entries {
 		assert.NotContains(t, e.Name(), "n 20", "no note was created")
 	}
+}
+
+func TestInteractiveBanner(t *testing.T) {
+	got := InteractiveBanner("review", "projects/plan.md", "claude", 60)
+	lines := strings.Split(strings.TrimSuffix(got, "\n"), "\n")
+	require.Len(t, lines, 5)
+	assert.Contains(t, got, "para automation")
+	assert.Contains(t, got, "review")
+	assert.Contains(t, got, "Note: projects/plan.md")
+	assert.Contains(t, got, "Running claude. Exit it to return to para.")
+	for _, l := range lines {
+		assert.Equal(t, 60, ansi.StringWidth(l), "every line is the frame's width: %q", l)
+	}
+
+	narrow := InteractiveBanner("a-very-long-automation-name-that-cannot-fit-in-the-frame-at-all", "", "claude", 10)
+	for _, l := range strings.Split(strings.TrimSuffix(narrow, "\n"), "\n") {
+		assert.Equal(t, 30, ansi.StringWidth(l), "a narrow terminal gets the minimum width: %q", l)
+	}
+	assert.NotContains(t, narrow, "Note:", "no note line without a note")
+
+	wide := InteractiveBanner("x", "", "claude", 300)
+	assert.Equal(t, 72, ansi.StringWidth(strings.Split(wide, "\n")[0]))
+
+	clean := InteractiveBanner("bad\x1b[31mname\x07", "n\x1b]0;x\x07.md", "claude", 60)
+	assert.NotContains(t, clean, "\x1b")
+	assert.NotContains(t, clean, "\x07")
+}
+
+func TestTitleSequences(t *testing.T) {
+	set, restore := TitleSequences("review\x1b]0;pwned\x07")
+	assert.Equal(t, "\x1b[22;0t\x1b]0;para: review]0;pwned\x07", set, "the escape in the name is dropped, so it cannot end the title early")
+	assert.Equal(t, "\x1b[23;0t", restore)
 }
