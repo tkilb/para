@@ -42,7 +42,7 @@ func (m Model) paste(overwrite, confirmed bool) (Model, Effect) {
 	}
 	sameNotebook := m.clip.srcRoot == m.notebookRoot
 	cut := m.clip.mode == clipCut
-	plan, err := automations.PlanPaste(m.clip.srcStore, m.store, sameNotebook, m.clip.filenames, cut)
+	plan, err := automations.PlanPaste(m.clip.srcStore, m.store, sameNotebook, m.clip.filenames, cut, "")
 	if err != nil {
 		return m, Effect{Err: fmt.Errorf("paste: %w", err)}
 	}
@@ -156,7 +156,7 @@ func (m Model) applyInput(op InputOp, text string) (Model, Effect) {
 		if strings.TrimSpace(text) == "" {
 			return m, Effect{}
 		}
-		fn, act, err := automations.CreateInStore(m.store, text, automations.ModeNote)
+		fn, act, err := automations.CreateInStore(m.store, "", text, automations.ModeNote)
 		if err != nil {
 			return m, Effect{Err: fmt.Errorf("create automation failed: %w", err)}
 		}

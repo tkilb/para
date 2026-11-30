@@ -21,29 +21,35 @@ var (
 	ErrUnchangedName = errors.New("the name is unchanged")
 )
 
-// CreateInStore creates a new automation file in .automations/ with a starter template
-// and returns the filename and undo.Action.
-func CreateInStore(st store.Store, inputName string, mode Mode) (string, undo.Action, error) {
+// CreateInStore creates a new automation file in .automations/<folder> ("" for the
+// top level) with a starter template, and returns its key and undo.Action.
+func CreateInStore(st store.Store, folder, inputName string, mode Mode) (string, undo.Action, error) {
+	folder, err := cleanFolder(folder)
+	if err != nil {
+		return "", undo.Action{}, err
+	}
 	filename, stem, err := CleanName(inputName)
 	if err != nil {
 		return "", undo.Action{}, err
 	}
-	rel := filepath.Join(DirName, filename)
+	rel := filepath.Join(DirName, folder, filename)
 	tmpl := StarterTemplate(stem, mode)
 	act, err := st.Create(rel, []byte(tmpl))
 	if err != nil {
 		return "", undo.Action{}, err
 	}
-	return filename, act, nil
+	return KeyOf(folder, filename), act, nil
 }
 
-// RenameInStore renames oldFilename to newInput inside .automations/, updating the
-// frontmatter name property to match the new stem, and returns one undo.Action.
-func RenameInStore(st store.Store, oldFilename, newInput string) (string, undo.Action, error) {
-	oldClean, oldStem, err := CleanName(oldFilename)
+// RenameInStore renames the automation at oldKey to newInput, in the same folder,
+// updating the frontmatter name property to match the new stem. It returns the
+// new key and one undo.Action.
+func RenameInStore(st store.Store, oldKey, newInput string) (string, undo.Action, error) {
+	folder, oldClean, err := CleanRel(oldKey)
 	if err != nil {
 		return "", undo.Action{}, err
 	}
+	oldStem := stemOf(oldClean)
 	newClean, newStem, err := CleanName(newInput)
 	if err != nil {
 		return "", undo.Action{}, err
@@ -52,8 +58,8 @@ func RenameInStore(st store.Store, oldFilename, newInput string) (string, undo.A
 		return "", undo.Action{}, ErrUnchangedName
 	}
 
-	oldRel := filepath.Join(DirName, oldClean)
-	newRel := filepath.Join(DirName, newClean)
+	oldRel := filepath.Join(DirName, folder, oldClean)
+	newRel := filepath.Join(DirName, folder, newClean)
 
 	var acts []undo.Action
 	moveAct, err := st.Move(oldRel, newRel)
@@ -74,7 +80,7 @@ func RenameInStore(st store.Store, oldFilename, newInput string) (string, undo.A
 		acts = append(acts, editAct)
 	}
 
-	return newClean, undo.Group("rename "+oldClean+" to "+newClean, acts...), nil
+	return KeyOf(folder, newClean), undo.Group("rename "+oldClean+" to "+newClean, acts...), nil
 }
 
 // updateAutomationName rewrites the frontmatter name property of the automation at rel.
@@ -150,24 +156,34 @@ func setNameInData(filename string, before []byte, newStem, oldStem string, alwa
 	return after, true, nil
 }
 
-// TrashInStore moves the given automation filenames into .para/trash as a single
+// relOfKey is the notebook-relative path of the automation at key, and the key
+// in its canonical form.
+func relOfKey(key string) (rel, clean string, err error) {
+	folder, filename, err := CleanRel(key)
+	if err != nil {
+		return "", "", err
+	}
+	return filepath.Join(DirName, folder, filename), KeyOf(folder, filename), nil
+}
+
+// TrashInStore moves the automations at the given keys into .para/trash as a single
 // undoable action. On error, any already-trashed items are rolled back.
-func TrashInStore(st store.Store, filenames []string) (undo.Action, error) {
+func TrashInStore(st store.Store, keys []string) (undo.Action, error) {
 	var done []undo.Action
-	for _, fn := range filenames {
-		clean, _, err := CleanName(fn)
+	rollback := func() {
+		if len(done) > 0 {
+			_ = undo.Group("rollback", done...).Undo()
+		}
+	}
+	for _, key := range keys {
+		rel, _, err := relOfKey(key)
 		if err != nil {
-			if len(done) > 0 {
-				_ = undo.Group("rollback", done...).Undo()
-			}
+			rollback()
 			return undo.Action{}, err
 		}
-		rel := filepath.Join(DirName, clean)
 		act, err := st.Trash(rel)
 		if err != nil {
-			if len(done) > 0 {
-				_ = undo.Group("rollback", done...).Undo()
-			}
+			rollback()
 			return undo.Action{}, err
 		}
 		done = append(done, act)
@@ -175,34 +191,88 @@ func TrashInStore(st store.Store, filenames []string) (undo.Action, error) {
 	if len(done) == 0 {
 		return undo.Action{}, nil
 	}
-	desc := "trash " + filenames[0]
-	if len(filenames) > 1 {
-		desc = fmt.Sprintf("trash %d automations", len(filenames))
+	desc := "trash " + keys[0]
+	if len(keys) > 1 {
+		desc = fmt.Sprintf("trash %d automations", len(keys))
 	}
 	return undo.Group(desc, done...), nil
 }
 
-// DeleteInStore permanently deletes the given automation filenames from .automations/.
-func DeleteInStore(st store.Store, filenames []string) error {
-	for i, fn := range filenames {
-		clean, _, err := CleanName(fn)
+// DeleteInStore permanently deletes the automations at the given keys.
+func DeleteInStore(st store.Store, keys []string) error {
+	for i, key := range keys {
+		rel, _, err := relOfKey(key)
 		if err != nil {
 			return err
 		}
-		rel := filepath.Join(DirName, clean)
 		if err := st.Delete(rel); err != nil {
-			return fmt.Errorf("delete failed after %d of %d: %w", i, len(filenames), err)
+			return fmt.Errorf("delete failed after %d of %d: %w", i, len(keys), err)
 		}
 	}
 	return nil
 }
 
-// PasteItem describes one planned automation paste.
+// CreateFolder creates the folder named input under .automations/ and returns its
+// name and undo.Action. Folders go one level deep, so a folder is made only at
+// the top level.
+func CreateFolder(st store.Store, input string) (string, undo.Action, error) {
+	name, err := CleanFolderName(input)
+	if err != nil {
+		return "", undo.Action{}, err
+	}
+	act, err := st.MakeDir(filepath.Join(DirName, name))
+	if err != nil {
+		return "", undo.Action{}, err
+	}
+	return name, act, nil
+}
+
+// RenameFolder renames the folder oldName to newInput and returns the new name
+// and undo.Action. It never replaces an existing folder.
+func RenameFolder(st store.Store, oldName, newInput string) (string, undo.Action, error) {
+	oldClean, err := CleanFolderName(oldName)
+	if err != nil {
+		return "", undo.Action{}, err
+	}
+	newClean, err := CleanFolderName(newInput)
+	if err != nil {
+		return "", undo.Action{}, err
+	}
+	if oldClean == newClean {
+		return "", undo.Action{}, ErrUnchangedName
+	}
+	act, err := st.Move(filepath.Join(DirName, oldClean), filepath.Join(DirName, newClean))
+	if err != nil {
+		return "", undo.Action{}, err
+	}
+	return newClean, act, nil
+}
+
+// TrashFolder moves a folder and everything in it into .para/trash as one
+// undoable action.
+func TrashFolder(st store.Store, name string) (undo.Action, error) {
+	clean, err := CleanFolderName(name)
+	if err != nil {
+		return undo.Action{}, err
+	}
+	return st.Trash(filepath.Join(DirName, clean))
+}
+
+// DeleteFolder permanently deletes a folder and everything in it.
+func DeleteFolder(st store.Store, name string) error {
+	clean, err := CleanFolderName(name)
+	if err != nil {
+		return err
+	}
+	return st.Delete(filepath.Join(DirName, clean))
+}
+
+// PasteItem describes one planned automation paste, by key.
 type PasteItem struct {
-	SrcFilename string
-	DstFilename string
-	Collides    bool
-	Duplicate   bool
+	SrcKey    string
+	DstKey    string
+	Collides  bool
+	Duplicate bool
 }
 
 // PastePlan is a resolved paste operation against a destination store.
@@ -213,18 +283,26 @@ type PastePlan struct {
 	Collisions int
 }
 
-// PlanPaste resolves pasting filenames from srcStore into dstStore.
-func PlanPaste(srcStore, dstStore store.Store, sameNotebook bool, filenames []string, cut bool) (PastePlan, error) {
+// PlanPaste resolves pasting the automations at keys from srcStore into the
+// folder dstFolder ("" for the top level) of dstStore. Within one notebook, a
+// copy whose name is taken gets a "_N" name, a cut to the folder it is already
+// in is skipped, and a cut to another folder moves it. Across notebooks, a name
+// that is taken is a collision, replaced only when the caller confirms.
+func PlanPaste(srcStore, dstStore store.Store, sameNotebook bool, keys []string, cut bool, dstFolder string) (PastePlan, error) {
 	var plan PastePlan
 	if srcStore == nil || dstStore == nil {
 		return plan, errors.New("no store available")
 	}
-	for _, fn := range filenames {
-		clean, stem, err := CleanName(fn)
+	dstFolder, err := cleanFolder(dstFolder)
+	if err != nil {
+		return plan, err
+	}
+	for _, key := range keys {
+		srcRel, srcKey, err := relOfKey(key)
 		if err != nil {
 			return plan, err
 		}
-		srcRel := filepath.Join(DirName, clean)
+		_, base, _ := CleanRel(srcKey)
 		ok, err := srcStore.Exists(srcRel)
 		if err != nil {
 			return plan, err
@@ -233,41 +311,33 @@ func PlanPaste(srcStore, dstStore store.Store, sameNotebook bool, filenames []st
 			plan.Missing++
 			continue
 		}
-		if sameNotebook && cut {
+		dstKey := KeyOf(dstFolder, base)
+		if sameNotebook && cut && dstKey == srcKey {
 			plan.Skipped++
 			continue
 		}
-		if sameNotebook && !cut {
-			dupFile, err := freeDuplicateFilename(dstStore, stem)
+		collides, err := dstStore.Exists(filepath.Join(DirName, dstFolder, base))
+		if err != nil {
+			return plan, err
+		}
+		if sameNotebook && !cut && collides {
+			dup, err := freeDuplicateFilename(dstStore, dstFolder, stemOf(base))
 			if err != nil {
 				return plan, err
 			}
-			plan.Items = append(plan.Items, PasteItem{
-				SrcFilename: clean,
-				DstFilename: dupFile,
-				Duplicate:   true,
-			})
+			plan.Items = append(plan.Items, PasteItem{SrcKey: srcKey, DstKey: KeyOf(dstFolder, dup), Duplicate: true})
 			continue
-		}
-		dstRel := filepath.Join(DirName, clean)
-		collides, err := dstStore.Exists(dstRel)
-		if err != nil {
-			return plan, err
 		}
 		if collides {
 			plan.Collisions++
 		}
-		plan.Items = append(plan.Items, PasteItem{
-			SrcFilename: clean,
-			DstFilename: clean,
-			Collides:    collides,
-		})
+		plan.Items = append(plan.Items, PasteItem{SrcKey: srcKey, DstKey: dstKey, Collides: collides})
 	}
 	return plan, nil
 }
 
 // ExecutePaste runs a PastePlan, returning the grouped undo.Action and the
-// first destination filename created.
+// first destination key created.
 func ExecutePaste(srcStore, dstStore store.Store, plan PastePlan, cut bool) (undo.Action, string, error) {
 	var done []undo.Action
 	fail := func(err error) (undo.Action, string, error) {
@@ -281,8 +351,8 @@ func ExecutePaste(srcStore, dstStore store.Store, plan PastePlan, cut bool) (und
 
 	var firstDst string
 	for _, it := range plan.Items {
-		srcRel := filepath.Join(DirName, it.SrcFilename)
-		dstRel := filepath.Join(DirName, it.DstFilename)
+		srcRel := filepath.Join(DirName, it.SrcKey)
+		dstRel := filepath.Join(DirName, it.DstKey)
 
 		srcPath, err := srcStore.Path(srcRel)
 		if err != nil {
@@ -295,8 +365,8 @@ func ExecutePaste(srcStore, dstStore store.Store, plan PastePlan, cut bool) (und
 
 		// If duplicating (e.g. foo.md -> foo_1.md), update the automation's name to match the new stem.
 		if it.Duplicate {
-			newStem := stemOf(it.DstFilename)
-			if renamed, ok, rErr := setNameInData(it.SrcFilename, data, newStem, "", true); rErr == nil && ok {
+			newStem := stemOf(it.DstKey)
+			if renamed, ok, rErr := setNameInData(it.SrcKey, data, newStem, "", true); rErr == nil && ok {
 				data = renamed
 			}
 		}
@@ -324,7 +394,7 @@ func ExecutePaste(srcStore, dstStore store.Store, plan PastePlan, cut bool) (und
 		}
 
 		if firstDst == "" {
-			firstDst = it.DstFilename
+			firstDst = it.DstKey
 		}
 	}
 
@@ -338,10 +408,10 @@ func ExecutePaste(srcStore, dstStore store.Store, plan PastePlan, cut bool) (und
 	return undo.Group(desc, done...), firstDst, nil
 }
 
-func freeDuplicateFilename(st store.Store, stem string) (string, error) {
+func freeDuplicateFilename(st store.Store, folder, stem string) (string, error) {
 	for n := 1; n <= maxDuplicates; n++ {
 		candidate := fmt.Sprintf("%s_%d%s", stem, n, ext)
-		taken, err := st.Exists(filepath.Join(DirName, candidate))
+		taken, err := st.Exists(filepath.Join(DirName, folder, candidate))
 		if err != nil {
 			return "", err
 		}

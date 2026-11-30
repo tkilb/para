@@ -44,8 +44,13 @@ type Automation struct {
 	// Form is the form definition of a ModeForm automation.
 	Form     FormSpec `yaml:"-"`
 	Filename string   `yaml:"-"`
-	Rel      string   `yaml:"-"`
-	Path     string   `yaml:"-"`
+	// Folder is the folder under .automations/ that holds the file, "" at the
+	// top level. Key is the file's path under .automations/ (Folder and
+	// Filename joined), which identifies it.
+	Folder string `yaml:"-"`
+	Key    string `yaml:"-"`
+	Rel    string `yaml:"-"`
+	Path   string `yaml:"-"`
 }
 
 // stemOf returns filename without a trailing .md extension (case-insensitive).

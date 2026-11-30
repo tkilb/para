@@ -46,7 +46,7 @@ type automationEditDoneMsg struct {
 
 // summonAutomations opens a fuzzy picker to select an automation to execute.
 func (m model) summonAutomations() (model, tea.Cmd) {
-	loaded, err := automations.List(m.notebookPath())
+	_, loaded, err := automations.Browse(m.notebookPath(), "") // folders arrive with the folder-aware picker
 	if err != nil {
 		return m.notify(popup.Warning, capitalize(fmt.Sprintf("could not list automations: %s.", err))), nil
 	}

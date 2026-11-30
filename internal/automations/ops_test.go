@@ -14,24 +14,24 @@ func TestCreateRenameTrashDeleteInStore(t *testing.T) {
 	st := store.NewMarkdown(root)
 
 	// Create automation
-	fn, createAct, err := CreateInStore(st, "summarize", ModeNote)
+	fn, createAct, err := CreateInStore(st, "", "summarize", ModeNote)
 	require.NoError(t, err)
 	assert.Equal(t, "summarize.md", fn)
 
-	list, err := List(root)
+	list, err := listTop(root)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	assert.Equal(t, "summarize", list[0].Name)
 
 	// Undo create
 	require.NoError(t, createAct.Undo())
-	list, err = List(root)
+	list, err = listTop(root)
 	require.NoError(t, err)
 	assert.Empty(t, list)
 
 	// Redo create
 	require.NoError(t, createAct.Redo())
-	list, err = List(root)
+	list, err = listTop(root)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 
@@ -40,7 +40,7 @@ func TestCreateRenameTrashDeleteInStore(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "brief.md", newFn)
 
-	list, err = List(root)
+	list, err = listTop(root)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	assert.Equal(t, "brief", list[0].Name)
@@ -48,7 +48,7 @@ func TestCreateRenameTrashDeleteInStore(t *testing.T) {
 
 	// Undo rename
 	require.NoError(t, renameAct.Undo())
-	list, err = List(root)
+	list, err = listTop(root)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	assert.Equal(t, "summarize", list[0].Name)
@@ -57,18 +57,18 @@ func TestCreateRenameTrashDeleteInStore(t *testing.T) {
 	// Trash automation and undo
 	trashAct, err := TrashInStore(st, []string{"summarize.md"})
 	require.NoError(t, err)
-	list, err = List(root)
+	list, err = listTop(root)
 	require.NoError(t, err)
 	assert.Empty(t, list)
 
 	require.NoError(t, trashAct.Undo())
-	list, err = List(root)
+	list, err = listTop(root)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 
 	// Permanent delete
 	require.NoError(t, DeleteInStore(st, []string{"summarize.md"}))
-	list, err = List(root)
+	list, err = listTop(root)
 	require.NoError(t, err)
 	assert.Empty(t, list)
 }
@@ -87,16 +87,16 @@ func TestPasteDuplicateAndCrossNotebook(t *testing.T) {
 	})
 
 	// 1. Yank & paste in the same notebook -> creates review_1.md
-	planSame, err := PlanPaste(stA, stA, true, []string{"review.md"}, false)
+	planSame, err := PlanPaste(stA, stA, true, []string{"review.md"}, false, "")
 	require.NoError(t, err)
 	require.Len(t, planSame.Items, 1)
-	assert.Equal(t, "review_1.md", planSame.Items[0].DstFilename)
+	assert.Equal(t, "review_1.md", planSame.Items[0].DstKey)
 
 	dupAct, firstDst, err := ExecutePaste(stA, stA, planSame, false)
 	require.NoError(t, err)
 	assert.Equal(t, "review_1.md", firstDst)
 
-	listA, err := List(rootA)
+	listA, err := listTop(rootA)
 	require.NoError(t, err)
 	require.Len(t, listA, 2)
 	assert.Equal(t, "review", listA[0].Name)
@@ -104,12 +104,12 @@ func TestPasteDuplicateAndCrossNotebook(t *testing.T) {
 
 	// Undo duplicate
 	require.NoError(t, dupAct.Undo())
-	listA, err = List(rootA)
+	listA, err = listTop(rootA)
 	require.NoError(t, err)
 	require.Len(t, listA, 1)
 
 	// 2. Cut from notebook A and paste into notebook B
-	planCross, err := PlanPaste(stA, stB, false, []string{"review.md"}, true)
+	planCross, err := PlanPaste(stA, stB, false, []string{"review.md"}, true, "")
 	require.NoError(t, err)
 	require.Len(t, planCross.Items, 1)
 	assert.Equal(t, 0, planCross.Collisions)
@@ -118,16 +118,16 @@ func TestPasteDuplicateAndCrossNotebook(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "review.md", dstB)
 
-	listA, _ = List(rootA)
+	listA, _ = listTop(rootA)
 	assert.Empty(t, listA)
-	listB, _ := List(rootB)
+	listB, _ := listTop(rootB)
 	require.Len(t, listB, 1)
 	assert.Equal(t, "review", listB[0].Name)
 
 	// Undo cross-notebook cut+paste restores notebook A and removes from notebook B
 	require.NoError(t, crossAct.Undo())
-	listA, _ = List(rootA)
+	listA, _ = listTop(rootA)
 	require.Len(t, listA, 1)
-	listB, _ = List(rootB)
+	listB, _ = listTop(rootB)
 	assert.Empty(t, listB)
 }

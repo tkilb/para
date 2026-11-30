@@ -185,7 +185,7 @@ func TestStoreOperations(t *testing.T) {
 	require.NoError(t, err)
 
 	// Initially list should be empty
-	list, err := List(tempDir)
+	list, err := listTop(tempDir)
 	require.NoError(t, err)
 	assert.Empty(t, list)
 
@@ -209,7 +209,7 @@ func TestStoreOperations(t *testing.T) {
 	writeAutomation(t, tempDir, s2)
 
 	// List should return sorted by name (a-automation, b-automation)
-	list, err = List(tempDir)
+	list, err = listTop(tempDir)
 	require.NoError(t, err)
 	require.Len(t, list, 2)
 	assert.Equal(t, "a-automation", list[0].Name)
@@ -226,7 +226,7 @@ func TestStoreOperations(t *testing.T) {
 	// An empty-body automation file (e.g. starter template before body is added) is still listed
 	starterPath := filepath.Join(tempDir, ".automations", "c-starter.md")
 	require.NoError(t, os.WriteFile(starterPath, []byte(StarterTemplate("c-starter", ModeNote)), 0o644))
-	list, err = List(tempDir)
+	list, err = listTop(tempDir)
 	require.NoError(t, err)
 	require.Len(t, list, 3)
 	assert.Equal(t, "c-starter", list[2].Name)
@@ -234,7 +234,7 @@ func TestStoreOperations(t *testing.T) {
 	// A removed file leaves the list
 	require.NoError(t, os.Remove(p1))
 
-	list, err = List(tempDir)
+	list, err = listTop(tempDir)
 	require.NoError(t, err)
 	require.Len(t, list, 2)
 	assert.Equal(t, "a-automation", list[0].Name)
@@ -293,8 +293,14 @@ func TestListKeepsAutomationWithInvalidMode(t *testing.T) {
 	data := []byte("---\nname: odd\nmode: bogus\n---\n\nbody\n")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, DirName, "odd.md"), data, 0o644))
 
-	list, err := List(dir)
+	list, err := listTop(dir)
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	assert.Equal(t, "odd.md", list[0].Filename)
+}
+
+// listTop lists the automations at the top level of notebookRoot/.automations.
+func listTop(notebookRoot string) ([]Automation, error) {
+	_, items, err := Browse(notebookRoot, "")
+	return items, err
 }

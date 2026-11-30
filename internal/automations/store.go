@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -26,6 +27,9 @@ var (
 	ErrNotRegular = errors.New("automation file is not a regular file")
 )
 
+// ErrTooDeep reports a path with more than one folder under .automations/.
+var ErrTooDeep = fmt.Errorf("%w: automations go one folder deep", store.ErrBadName)
+
 // CleanName validates a user-supplied automation name or filename. It rejects empty
 // names, directories (trailing or embedded "/"), ".", "..", and NUL bytes, and
 // returns the canonical ".md" filename and its stem.
@@ -40,73 +44,151 @@ func CleanName(input string) (filename, stem string, err error) {
 	return name, stemOf(name), nil
 }
 
+// CleanFolderName validates a folder name under .automations/: one name, with a
+// trailing "/" allowed. It rejects empty names, ".", "..", names with a "/" in
+// them, hidden names that start with "." and NUL bytes.
+func CleanFolderName(input string) (string, error) {
+	name := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(input), "/"))
+	switch {
+	case name == "":
+		return "", store.ErrEmptyName
+	case strings.ContainsRune(name, 0):
+		return "", store.ErrNulByte
+	case name == "." || name == ".." || strings.Contains(name, "/") || strings.HasPrefix(name, "."):
+		return "", store.ErrBadName
+	}
+	return name, nil
+}
+
+// CleanRel validates a key: an automation's path under .automations/, such as
+// "pto.md" or "wins/pto.md". It allows at most one folder and returns the
+// folder ("" at the top level) and the canonical filename.
+func CleanRel(key string) (folder, filename string, err error) {
+	parts := strings.Split(strings.Trim(strings.TrimSpace(key), "/"), "/")
+	switch len(parts) {
+	case 1:
+		filename, _, err = CleanName(parts[0])
+		return "", filename, err
+	case 2:
+		if folder, err = CleanFolderName(parts[0]); err != nil {
+			return "", "", err
+		}
+		filename, _, err = CleanName(parts[1])
+		return folder, filename, err
+	}
+	return "", "", ErrTooDeep
+}
+
+// KeyOf joins a folder ("" for the top level) and a filename into a key.
+func KeyOf(folder, filename string) string { return path.Join(folder, filename) }
+
 // Dir returns the .automations path inside notebookRoot.
 func Dir(notebookRoot string) string {
 	return filepath.Join(notebookRoot, DirName)
 }
 
-// List returns all automations in notebookRoot/.automations, sorted case-insensitively
-// by name (with filename as tie-breaker). An automation file with an empty body is
-// still listed so it can be edited or deleted in the UI.
-func List(notebookRoot string) ([]Automation, error) {
-	dir, err := store.ResolveInRoot(notebookRoot, DirName)
+// Browse lists one level of notebookRoot/.automations: the folders (only at the
+// top level, where folder is ""), and the automations in folder, each sorted
+// case-insensitively (automations by name, with filename as tie-breaker). An
+// automation that parsed badly is still listed so it can be fixed or deleted. A
+// missing folder lists as empty.
+func Browse(notebookRoot, folder string) (folders []string, items []Automation, err error) {
+	folder, err = cleanFolder(folder)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	dir, err := store.ResolveInRoot(notebookRoot, filepath.Join(DirName, folder))
+	if err != nil {
+		return nil, nil, err
 	}
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read automations directory: %w", err)
+		return nil, nil, fmt.Errorf("read automations directory: %w", err)
 	}
 
-	var automations []Automation
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(strings.ToLower(name), ext) {
+		if strings.HasPrefix(name, ".") {
 			continue
 		}
-		path, err := store.ResolveInRoot(notebookRoot, filepath.Join(DirName, name))
+		if entry.IsDir() {
+			// Folders go one level deep: none inside a folder.
+			if folder == "" && isRealDir(notebookRoot, name) {
+				folders = append(folders, name)
+			}
+			continue
+		}
+		if !strings.HasSuffix(strings.ToLower(name), ext) {
+			continue
+		}
+		file, err := store.ResolveInRoot(notebookRoot, filepath.Join(DirName, folder, name))
 		if err != nil {
 			continue
 		}
-		s, err := readAutomation(path, name)
+		s, err := readAutomation(file, folder, name)
 		// An automation that parsed badly (empty body, unknown mode, bad
 		// frontmatter) is still listed so it can be fixed or deleted. Only a
 		// file that could not be read at all, which has no Filename, is skipped.
 		if err != nil && s.Filename == "" {
 			continue
 		}
-		automations = append(automations, s)
+		items = append(items, s)
 	}
 
-	sort.SliceStable(automations, func(i, j int) bool {
-		li, lj := strings.ToLower(automations[i].Name), strings.ToLower(automations[j].Name)
+	sort.SliceStable(folders, func(i, j int) bool {
+		li, lj := strings.ToLower(folders[i]), strings.ToLower(folders[j])
 		if li != lj {
 			return li < lj
 		}
-		return automations[i].Filename < automations[j].Filename
+		return folders[i] < folders[j]
 	})
-
-	return automations, nil
+	sort.SliceStable(items, func(i, j int) bool {
+		li, lj := strings.ToLower(items[i].Name), strings.ToLower(items[j].Name)
+		if li != lj {
+			return li < lj
+		}
+		return items[i].Filename < items[j].Filename
+	})
+	return folders, items, nil
 }
 
-// Load loads and validates a single automation by filename (or name) from
-// notebookRoot/.automations.
-func Load(notebookRoot, filename string) (Automation, error) {
-	clean, _, err := CleanName(filename)
+// cleanFolder accepts "" (the top level) or a valid folder name.
+func cleanFolder(folder string) (string, error) {
+	if strings.TrimSpace(folder) == "" {
+		return "", nil
+	}
+	return CleanFolderName(folder)
+}
+
+// isRealDir reports whether .automations/name resolves, without following a
+// link out of the notebook, to a directory.
+func isRealDir(notebookRoot, name string) bool {
+	p, err := store.ResolveInRoot(notebookRoot, filepath.Join(DirName, name))
+	if err != nil {
+		return false
+	}
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
+}
+
+// Load loads and validates a single automation by key (its path under
+// notebookRoot/.automations, such as "pto.md" or "wins/pto.md").
+func Load(notebookRoot, key string) (Automation, error) {
+	folder, filename, err := CleanRel(key)
 	if err != nil {
 		return Automation{}, err
 	}
-	path, err := store.ResolveInRoot(notebookRoot, filepath.Join(DirName, clean))
+	path, err := store.ResolveInRoot(notebookRoot, filepath.Join(DirName, folder, filename))
 	if err != nil {
 		return Automation{}, err
 	}
-	return readAutomation(path, clean)
+	return readAutomation(path, folder, filename)
 }
 
-func readAutomation(path, filename string) (Automation, error) {
+func readAutomation(path, folder, filename string) (Automation, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Automation{}, fmt.Errorf("%w: %s", ErrNotFound, filename)
@@ -137,7 +219,9 @@ func readAutomation(path, filename string) (Automation, error) {
 
 	s, parseErr := Parse(filename, data)
 	s.Path = path
-	s.Rel = filepath.Join(DirName, filename)
+	s.Folder = folder
+	s.Key = KeyOf(folder, filename)
+	s.Rel = filepath.Join(DirName, folder, filename)
 	if parseErr != nil {
 		return s, parseErr
 	}

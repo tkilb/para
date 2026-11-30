@@ -191,7 +191,7 @@ func (m Model) Reload() Model {
 		return m
 	}
 	want := m.wantedFilename()
-	loaded, err := automations.List(m.notebookRoot)
+	_, loaded, err := automations.Browse(m.notebookRoot, "") // folders arrive with the folder-aware panel
 	m.automations = loaded
 	m.loadErr = err
 	m.cursor = restoreCursor(loaded, m.cursor, want)
