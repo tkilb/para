@@ -2,6 +2,7 @@ package automationsui
 
 import (
 	"maps"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -29,6 +30,8 @@ var (
 	badgeNoteColor        = lipgloss.Color("2") // green
 	badgeInteractiveColor = lipgloss.Color("5") // magenta
 	badgeImportColor      = lipgloss.Color("3") // yellow
+	badgeFormColor        = lipgloss.Color("6") // cyan
+	badgeFolderColor      = lipgloss.Color("4") // blue
 
 	markerColors = map[mark]lipgloss.Color{
 		markSelected: lipgloss.Color("3"), // yellow
@@ -72,11 +75,11 @@ const (
 )
 
 type clipState struct {
-	mode      clipMode
-	srcStore  store.Store
-	srcRoot   string
-	filenames []string
-	set       map[string]bool
+	mode     clipMode
+	srcStore store.Store
+	srcRoot  string
+	keys     []string
+	set      map[string]bool
 }
 
 // ConfirmOp identifies a pending yes/no confirmation for the automations panel.
@@ -135,17 +138,21 @@ type Model struct {
 	store        store.Store
 	notebookRoot string
 	agentName    string
-	automations  []automations.Automation
-	loadErr      error
-	cursor       int
-	top          int
-	innerRows    int
-	keep         string
-	pendingG     bool
-	selected     map[string]bool
-	visual       visualState
-	clip         clipState
-	search       string
+	// folder is the folder being viewed, "" at the top level. The cursor ranges
+	// over the folders first and then the automations of that folder.
+	folder      string
+	folders     []string
+	automations []automations.Automation
+	loadErr     error
+	cursor      int
+	top         int
+	innerRows   int
+	keep        string
+	pendingG    bool
+	selected    map[string]bool
+	visual      visualState
+	clip        clipState
+	search      string
 }
 
 // New creates an empty automations panel model.
@@ -160,6 +167,7 @@ func (m Model) SetNotebook(st store.Store, root, agentName string) Model {
 	m.store = st
 	m.notebookRoot = root
 	m.agentName = agentName
+	m.folder = ""
 	m.cursor = 0
 	m.top = 0
 	m.keep = ""
@@ -177,49 +185,87 @@ func (m Model) Resize(visibleRows int) Model {
 }
 
 func (m Model) syncScroll() Model {
-	m.top = panel.ScrollTop(m.top, m.cursor, len(m.automations), max(m.innerRows, 1), panel.ScrollOff)
+	m.top = panel.ScrollTop(m.top, m.cursor, m.rows(), max(m.innerRows, 1), panel.ScrollOff)
 	return m
 }
 
-// Reload re-reads automations from .automations/ in notebookRoot, keeping the cursor on the same automation.
+// rows is the number of rows the cursor can be on: the folders, then the
+// automations.
+func (m Model) rows() int { return len(m.folders) + len(m.automations) }
+
+// folderAt returns the folder on row i, if row i is a folder.
+func (m Model) folderAt(i int) (string, bool) {
+	if i >= 0 && i < len(m.folders) {
+		return m.folders[i], true
+	}
+	return "", false
+}
+
+// automationAt returns the automation on row i, if row i is an automation.
+func (m Model) automationAt(i int) (automations.Automation, bool) {
+	j := i - len(m.folders)
+	if j >= 0 && j < len(m.automations) {
+		return m.automations[j], true
+	}
+	return automations.Automation{}, false
+}
+
+// Folder returns the folder being viewed, "" at the top level.
+func (m Model) Folder() string { return m.folder }
+
+// Reload re-reads the viewed folder of .automations/ in notebookRoot, keeping the
+// cursor on the same row. If the folder is gone, it shows the top level.
 func (m Model) Reload() Model {
 	if m.notebookRoot == "" {
-		m.automations = nil
+		m.folder, m.folders, m.automations = "", nil, nil
 		m.loadErr = nil
 		m.cursor = 0
 		m.top = 0
 		return m
 	}
-	want := m.wantedFilename()
-	_, loaded, err := automations.Browse(m.notebookRoot, "") // folders arrive with the folder-aware panel
-	m.automations = loaded
+	if m.folder != "" {
+		if info, err := os.Stat(filepath.Join(automations.Dir(m.notebookRoot), m.folder)); err != nil || !info.IsDir() {
+			m.folder = ""
+		}
+	}
+	want := m.wantedKey()
+	folders, loaded, err := automations.Browse(m.notebookRoot, m.folder)
+	m.folders, m.automations = folders, loaded
 	m.loadErr = err
-	m.cursor = restoreCursor(loaded, m.cursor, want)
+	m.cursor = m.restoreCursor(want)
 	m.keep = ""
 	m.visual = visualState{}
 	m.selected = prunedSelection(m.selected, loaded)
 	return m.syncScroll()
 }
 
-func (m Model) wantedFilename() string {
+// wantedKey names the row to keep the cursor on: an automation's key, or a
+// folder's name with a trailing "/".
+func (m Model) wantedKey() string {
 	if m.keep != "" {
 		return m.keep
 	}
-	if m.cursor >= 0 && m.cursor < len(m.automations) {
-		return m.automations[m.cursor].Filename
+	if f, ok := m.folderAt(m.cursor); ok {
+		return f + "/"
+	}
+	if a, ok := m.automationAt(m.cursor); ok {
+		return a.Key
 	}
 	return ""
 }
 
-func restoreCursor(list []automations.Automation, cursor int, keep string) int {
+func (m Model) restoreCursor(keep string) int {
 	if keep != "" {
-		for i, s := range list {
-			if s.Filename == keep || s.Name == keep {
+		for i := range m.rows() {
+			if f, ok := m.folderAt(i); ok && f+"/" == keep {
+				return i
+			}
+			if a, ok := m.automationAt(i); ok && (a.Key == keep || a.Filename == keep || a.Name == keep) {
 				return i
 			}
 		}
 	}
-	return min(max(cursor, 0), max(len(list)-1, 0))
+	return min(max(m.cursor, 0), max(m.rows()-1, 0))
 }
 
 func prunedSelection(sel map[string]bool, list []automations.Automation) map[string]bool {
@@ -228,8 +274,8 @@ func prunedSelection(sel map[string]bool, list []automations.Automation) map[str
 	}
 	out := make(map[string]bool, len(sel))
 	for _, s := range list {
-		if sel[s.Filename] {
-			out[s.Filename] = true
+		if sel[s.Key] {
+			out[s.Key] = true
 		}
 	}
 	if len(out) == 0 {
@@ -245,10 +291,12 @@ func (m Model) Automations() []automations.Automation {
 
 // Selected returns the currently highlighted automation, if any.
 func (m Model) Selected() (automations.Automation, bool) {
-	if len(m.automations) == 0 || m.cursor < 0 || m.cursor >= len(m.automations) {
-		return automations.Automation{}, false
-	}
-	return m.automations[m.cursor], true
+	return m.automationAt(m.cursor)
+}
+
+// SelectedFolder returns the folder under the cursor, if the cursor is on one.
+func (m Model) SelectedFolder() (string, bool) {
+	return m.folderAt(m.cursor)
 }
 
 // Cursor returns the cursor index.
@@ -256,9 +304,9 @@ func (m Model) Cursor() int {
 	return m.cursor
 }
 
-// Count returns the number of automations loaded.
+// Count returns the number of rows: the folders and automations viewed.
 func (m Model) Count() int {
-	return len(m.automations)
+	return m.rows()
 }
 
 // Active reports whether visual selection, search, or multi-selection is active
@@ -282,12 +330,12 @@ func (m Model) Escape() Model {
 
 // RowAt maps a content row index (0 is first row inside top border) to an automation index.
 func (m Model) RowAt(row int) (int, bool) {
-	return panel.RowAtScroll(row, m.top, m.cursor, len(m.automations), max(m.innerRows, 1))
+	return panel.RowAtScroll(row, m.top, m.cursor, m.rows(), max(m.innerRows, 1))
 }
 
 // SelectRow puts the cursor on row i.
 func (m Model) SelectRow(i int) Model {
-	if i >= 0 && i < len(m.automations) {
+	if i >= 0 && i < m.rows() {
 		m.cursor = i
 		m.applyVisual()
 	}
@@ -316,7 +364,7 @@ func (m Model) update(msg tea.KeyMsg) (Model, Effect) {
 			m.pendingG = true
 		}
 	case "G":
-		m.moveTo(len(m.automations) - 1)
+		m.moveTo(m.rows() - 1)
 	case "ctrl+u", "pgup":
 		m.move(-max(m.innerRows, 1))
 	case "ctrl+d", "pgdown":
@@ -335,6 +383,9 @@ func (m Model) update(msg tea.KeyMsg) (Model, Effect) {
 		}
 		return m, Effect{Leave: true}
 	case "left":
+		if m.folder != "" {
+			return m.goUp(), Effect{}
+		}
 		return m, Effect{Leave: true}
 	case "y":
 		return m.setClip(clipYank)
@@ -353,26 +404,21 @@ func (m Model) update(msg tea.KeyMsg) (Model, Effect) {
 	case "a":
 		return m, Effect{Prompt: &Prompt{
 			Title: "New automation",
-			Label: "Automation name:",
+			Label: newLabel(m.folder),
 			Op:    OpCreate,
 		}}
 	case "r":
 		return m.askRename()
 	case "e":
 		if s, ok := m.Selected(); ok {
-			path := s.Path
-			if path == "" && m.notebookRoot != "" {
-				path = filepath.Join(automations.Dir(m.notebookRoot), s.Filename)
-			}
-			return m, Effect{EditPath: path}
+			return m, Effect{EditPath: m.pathOf(s)}
 		}
 	case "c":
 		if s, ok := m.Selected(); ok {
-			path := s.Path
-			if path == "" && m.notebookRoot != "" {
-				path = filepath.Join(automations.Dir(m.notebookRoot), s.Filename)
-			}
-			return m, Effect{CopyPath: path}
+			return m, Effect{CopyPath: m.pathOf(s)}
+		}
+		if f, ok := m.SelectedFolder(); ok && m.notebookRoot != "" {
+			return m, Effect{CopyPath: filepath.Join(automations.Dir(m.notebookRoot), f)}
 		}
 	case "/":
 		return m, Effect{Prompt: &Prompt{
@@ -385,7 +431,10 @@ func (m Model) update(msg tea.KeyMsg) (Model, Effect) {
 		m.jumpToMatch(1, false)
 	case "N":
 		m.jumpToMatch(-1, false)
-	case "enter":
+	case "enter", "right":
+		if f, ok := m.SelectedFolder(); ok {
+			return m.openFolder(f), Effect{}
+		}
 		if s, ok := m.Selected(); ok {
 			cp := s
 			return m, Effect{Execute: &cp}
@@ -394,34 +443,75 @@ func (m Model) update(msg tea.KeyMsg) (Model, Effect) {
 	return m, Effect{}
 }
 
+// newLabel is the label of the New prompt: where the automation goes, and
+// whether a folder can be made there.
+func newLabel(folder string) string {
+	if folder == "" {
+		return "Name (end with / for a folder):"
+	}
+	return "Name in " + folder + "/:"
+}
+
+// pathOf is the file path of an automation.
+func (m Model) pathOf(s automations.Automation) string {
+	if s.Path != "" || m.notebookRoot == "" {
+		return s.Path
+	}
+	return filepath.Join(automations.Dir(m.notebookRoot), s.Key)
+}
+
+// openFolder shows the automations of a top-level folder, with the cursor on
+// the first row. Selections and the search belong to a folder, so they are
+// cleared; the yank/cut clipboard is kept, so a cut can be pasted elsewhere.
+func (m Model) openFolder(name string) Model {
+	m.folder = name
+	m.cursor, m.top, m.keep = 0, 0, ""
+	return m.clearView().Reload()
+}
+
+// goUp returns to the top level, with the cursor on the folder just left.
+func (m Model) goUp() Model {
+	m.keep = m.folder + "/"
+	m.folder = ""
+	return m.clearView().Reload()
+}
+
+func (m Model) clearView() Model {
+	m.selected, m.visual, m.search = nil, visualState{}, ""
+	return m
+}
+
 func (m *Model) move(delta int) {
-	if len(m.automations) == 0 {
+	if m.rows() == 0 {
 		m.cursor = 0
 		return
 	}
-	m.cursor = min(max(m.cursor+delta, 0), len(m.automations)-1)
+	m.cursor = min(max(m.cursor+delta, 0), m.rows()-1)
 	m.applyVisual()
 }
 
 func (m *Model) moveTo(i int) {
-	if len(m.automations) == 0 {
+	if m.rows() == 0 {
 		m.cursor = 0
 		return
 	}
 	m.move(i - m.cursor)
 }
 
+// toggleHovered selects or unselects the automation under the cursor and moves
+// down. Folders are not selected: they are managed one at a time.
 func (m *Model) toggleHovered() {
-	if m.visual.mode != visualOff || m.cursor >= len(m.automations) {
+	if m.visual.mode != visualOff || m.cursor >= m.rows() {
 		return
 	}
-	fn := m.automations[m.cursor].Filename
-	m.selected = withFilename(m.selected, fn, !m.selected[fn])
+	if a, ok := m.automationAt(m.cursor); ok {
+		m.selected = withKey(m.selected, a.Key, !m.selected[a.Key])
+	}
 	m.move(1)
 }
 
 func (m *Model) startVisual(mode visualMode) {
-	if m.cursor >= len(m.automations) {
+	if m.cursor >= m.rows() {
 		return
 	}
 	if m.visual.mode == mode {
@@ -439,7 +529,7 @@ func (m *Model) selectAll() {
 	}
 	all := make(map[string]bool, len(m.automations))
 	for _, s := range m.automations {
-		all[s.Filename] = true
+		all[s.Key] = true
 	}
 	m.selected = all
 }
@@ -453,53 +543,59 @@ func (m *Model) applyVisual() {
 	if sel == nil {
 		sel = map[string]bool{}
 	}
-	for i := lo; i <= hi && i < len(m.automations); i++ {
-		fn := m.automations[i].Filename
+	for i := lo; i <= hi && i < m.rows(); i++ {
+		a, ok := m.automationAt(i)
+		if !ok {
+			continue // a folder row
+		}
 		if m.visual.mode == visualSelect {
-			sel[fn] = true
+			sel[a.Key] = true
 		} else {
-			delete(sel, fn)
+			delete(sel, a.Key)
 		}
 	}
 	m.selected = sel
 }
 
-func withFilename(set map[string]bool, fn string, on bool) map[string]bool {
+func withKey(set map[string]bool, key string, on bool) map[string]bool {
 	c := maps.Clone(set)
 	if c == nil {
 		c = map[string]bool{}
 	}
 	if on {
-		c[fn] = true
+		c[key] = true
 	} else {
-		delete(c, fn)
+		delete(c, key)
 	}
 	return c
 }
 
+// targets are the automations an action applies to: the selected ones, or the
+// one under the cursor. It is empty when the cursor is on a folder and nothing
+// is selected, which is when an action applies to the folder.
 func (m Model) targets() []automations.Automation {
 	var out []automations.Automation
 	for _, s := range m.automations {
-		if m.selected[s.Filename] {
+		if m.selected[s.Key] {
 			out = append(out, s)
 		}
 	}
-	if len(out) == 0 && m.cursor >= 0 && m.cursor < len(m.automations) {
-		out = append(out, m.automations[m.cursor])
+	if a, ok := m.automationAt(m.cursor); ok && len(out) == 0 {
+		out = append(out, a)
 	}
 	return out
 }
 
-func targetFilenames(targets []automations.Automation) []string {
+func targetKeys(targets []automations.Automation) []string {
 	out := make([]string, len(targets))
 	for i, s := range targets {
-		out[i] = s.Filename
+		out[i] = s.Key
 	}
 	return out
 }
 
 func (m *Model) jumpToMatch(direction int, includeCurrent bool) {
-	n := len(m.automations)
+	n := m.rows()
 	if n == 0 || m.search == "" {
 		return
 	}
@@ -509,12 +605,21 @@ func (m *Model) jumpToMatch(direction int, includeCurrent bool) {
 	}
 	i = ((i % n) + n) % n
 	for range n {
-		if matches(m.automations[i], m.search) {
+		if m.rowMatches(i, m.search) {
 			m.moveTo(i)
 			return
 		}
 		i = ((i+direction)%n + n) % n
 	}
+}
+
+// rowMatches reports whether row i is a folder or automation matching query.
+func (m Model) rowMatches(i int, query string) bool {
+	if f, ok := m.folderAt(i); ok {
+		return query != "" && strings.Contains(strings.ToLower(f), strings.ToLower(query))
+	}
+	a, ok := m.automationAt(i)
+	return ok && matches(a, query)
 }
 
 func matches(s automations.Automation, query string) bool {

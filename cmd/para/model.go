@@ -130,17 +130,18 @@ var paraBindings = []statusbar.Binding{
 
 var automationsBindings = []statusbar.Binding{
 	{Key: "↑/↓", Label: "move"},
-	{Key: "enter", Label: "execute"},
+	{Key: "enter/→", Label: "open/run"},
 	{Key: "space", Label: "select"},
 	{Key: "y/x/p", Label: "yank/cut/paste"},
 	{Key: "d/D", Label: "trash/delete"},
-	{Key: "a", Label: "new"},
+	{Key: "a", Label: "new (name/ = folder)"},
 	{Key: "r", Label: "rename"},
 	{Key: "e", Label: "edit"},
 	{Key: "c", Label: "copy path"},
 	{Key: "/", Label: "search"},
 	{Key: "v", Label: "visual"},
-	{Key: "esc/←", Label: "back to PARA"},
+	{Key: "←", Label: "up a folder"},
+	{Key: "esc", Label: "back to PARA"},
 }
 
 var relatedBindings = []statusbar.Binding{

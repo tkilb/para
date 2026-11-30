@@ -80,23 +80,24 @@ var helpRelatedBindings = []statusbar.Binding{
 
 var helpAutomationsBindings = []statusbar.Binding{
 	{Key: "↑/↓", Label: "move (with 3-row scrolloff margin)"},
-	{Key: "enter", Label: "execute the selected automation"},
+	{Key: "enter/→", Label: "open the folder, or run the automation under the cursor"},
+	{Key: "←", Label: "up from a folder (at the top level, return to PARA)"},
 	{Key: "gg/G", Label: "first/last automation"},
 	{Key: "ctrl+u/d, pgup/pgdn", Label: "page up/down"},
 	{Key: "space", Label: "select and move down"},
 	{Key: "v/V", Label: "visual select/unselect"},
 	{Key: "ctrl+a", Label: "select all"},
-	{Key: "y/x", Label: "yank/cut automations (survives switching notebooks with B)"},
+	{Key: "y/x", Label: "yank/cut automations; open a folder and paste to move them (survives switching notebooks with B)"},
 	{Key: "Y/X", Label: "cancel yank/cut"},
-	{Key: "p/P", Label: "paste/paste over (yank in same notebook duplicates as _1)"},
-	{Key: "d/D", Label: "trash (u undoes it)/delete permanently"},
-	{Key: "a", Label: "new automation in .automations/ (opens $EDITOR)"},
-	{Key: "r", Label: "rename automation"},
+	{Key: "p/P", Label: "paste/paste over (a yank onto a taken name in the same notebook makes a _1 copy)"},
+	{Key: "d/D", Label: "trash (u undoes it)/delete permanently; on a folder, the folder and everything in it"},
+	{Key: "a", Label: "new automation in the folder shown (opens $EDITOR); a name ending in / makes a folder, at the top level only"},
+	{Key: "r", Label: "rename the automation or folder"},
 	{Key: "e", Label: "edit in $EDITOR"},
-	{Key: "c", Label: "copy the full path of the selected automation to the clipboard"},
+	{Key: "c", Label: "copy the full path of the automation or folder to the clipboard"},
 	{Key: "/", Label: "search automations"},
 	{Key: "n/N", Label: "next/previous match"},
-	{Key: "esc/←", Label: "leave visual mode, search, selection, or return to PARA"},
+	{Key: "esc/←", Label: "leave visual mode, search or selection, then return to PARA"},
 }
 
 var helpContentBindings = []statusbar.Binding{

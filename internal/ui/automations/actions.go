@@ -15,15 +15,15 @@ func (m Model) setClip(mode clipMode) (Model, Effect) {
 		return m, Effect{}
 	}
 	c := clipState{
-		mode:      mode,
-		srcStore:  m.store,
-		srcRoot:   m.notebookRoot,
-		filenames: make([]string, 0, len(targets)),
-		set:       make(map[string]bool, len(targets)),
+		mode:     mode,
+		srcStore: m.store,
+		srcRoot:  m.notebookRoot,
+		keys:     make([]string, 0, len(targets)),
+		set:      make(map[string]bool, len(targets)),
 	}
 	for _, s := range targets {
-		c.filenames = append(c.filenames, s.Filename)
-		c.set[s.Filename] = true
+		c.keys = append(c.keys, s.Key)
+		c.set[s.Key] = true
 	}
 	m.clip = c
 	m.selected = nil
@@ -37,12 +37,12 @@ func (m Model) cancelClip() (Model, Effect) {
 }
 
 func (m Model) paste(overwrite, confirmed bool) (Model, Effect) {
-	if m.clip.mode == clipNone || len(m.clip.filenames) == 0 {
+	if m.clip.mode == clipNone || len(m.clip.keys) == 0 {
 		return m, Effect{Info: "Nothing to paste."}
 	}
 	sameNotebook := m.clip.srcRoot == m.notebookRoot
 	cut := m.clip.mode == clipCut
-	plan, err := automations.PlanPaste(m.clip.srcStore, m.store, sameNotebook, m.clip.filenames, cut, "")
+	plan, err := automations.PlanPaste(m.clip.srcStore, m.store, sameNotebook, m.clip.keys, cut, m.folder)
 	if err != nil {
 		return m, Effect{Err: fmt.Errorf("paste: %w", err)}
 	}
@@ -60,7 +60,7 @@ func (m Model) paste(overwrite, confirmed bool) (Model, Effect) {
 	if len(plan.Items) == 0 {
 		m.clip = clipState{}
 		if plan.Skipped > 0 {
-			return m, Effect{Info: "Already in this notebook's .automations/."}
+			return m, Effect{Info: "Already in this folder."}
 		}
 		return m, Effect{Info: "Nothing was pasted."}
 	}
@@ -76,16 +76,23 @@ func (m Model) paste(overwrite, confirmed bool) (Model, Effect) {
 
 func (m Model) askDelete(op ConfirmOp) (Model, Effect) {
 	targets := m.targets()
-	if len(targets) == 0 {
+	folder, onFolder := m.SelectedFolder()
+	onFolder = onFolder && len(targets) == 0
+	if len(targets) == 0 && !onFolder {
 		return m, Effect{}
 	}
 	verb := "Trash"
 	if op == OpDelete {
 		verb = "Permanently delete"
 	}
-	what := targets[0].Name
-	if len(targets) > 1 {
+	var what string
+	switch {
+	case onFolder:
+		what = "the folder " + folder + " and everything in it"
+	case len(targets) > 1:
 		what = countAutomations(len(targets))
+	default:
+		what = targets[0].Name
 	}
 	prompt := fmt.Sprintf("%s %s?", verb, what)
 	if op == OpDelete {
@@ -95,6 +102,9 @@ func (m Model) askDelete(op ConfirmOp) (Model, Effect) {
 }
 
 func (m Model) askRename() (Model, Effect) {
+	if f, ok := m.SelectedFolder(); ok {
+		return m, Effect{Prompt: &Prompt{Title: "Rename folder", Initial: f, Op: OpRename}}
+	}
 	s, ok := m.Selected()
 	if !ok {
 		return m, Effect{}
@@ -119,10 +129,17 @@ func (m Model) applyConfirm(op ConfirmOp) (Model, Effect) {
 		return m.paste(true, true)
 	case OpTrash:
 		targets := m.targets()
+		if folder, ok := m.SelectedFolder(); ok && len(targets) == 0 {
+			act, err := automations.TrashFolder(m.store, folder)
+			if err != nil {
+				return m.Reload(), Effect{Err: fmt.Errorf("trash failed: %w", err)}
+			}
+			return m.Reload(), Effect{Action: &act}
+		}
 		if len(targets) == 0 {
 			return m, Effect{}
 		}
-		act, err := automations.TrashInStore(m.store, targetFilenames(targets))
+		act, err := automations.TrashInStore(m.store, targetKeys(targets))
 		if err != nil {
 			return m.Reload(), Effect{Err: fmt.Errorf("trash failed: %w", err)}
 		}
@@ -131,10 +148,16 @@ func (m Model) applyConfirm(op ConfirmOp) (Model, Effect) {
 		return m.Reload(), Effect{Action: &act}
 	case OpDelete:
 		targets := m.targets()
+		if folder, ok := m.SelectedFolder(); ok && len(targets) == 0 {
+			if err := automations.DeleteFolder(m.store, folder); err != nil {
+				return m.Reload(), Effect{Err: err}
+			}
+			return m.Reload(), Effect{}
+		}
 		if len(targets) == 0 {
 			return m, Effect{}
 		}
-		if err := automations.DeleteInStore(m.store, targetFilenames(targets)); err != nil {
+		if err := automations.DeleteInStore(m.store, targetKeys(targets)); err != nil {
 			return m.Reload(), Effect{Err: err}
 		}
 		m.selected = nil
@@ -156,20 +179,26 @@ func (m Model) applyInput(op InputOp, text string) (Model, Effect) {
 		if strings.TrimSpace(text) == "" {
 			return m, Effect{}
 		}
-		fn, act, err := automations.CreateInStore(m.store, "", text, automations.ModeNote)
+		if strings.HasSuffix(strings.TrimSpace(text), "/") {
+			return m.createFolder(text)
+		}
+		key, act, err := automations.CreateInStore(m.store, m.folder, text, automations.ModeNote)
 		if err != nil {
 			return m, Effect{Err: fmt.Errorf("create automation failed: %w", err)}
 		}
-		m.keep = fn
+		m.keep = key
 		m = m.Reload()
-		editPath := filepath.Join(automations.Dir(m.notebookRoot), fn)
+		editPath := filepath.Join(automations.Dir(m.notebookRoot), key)
 		return m, Effect{Action: &act, EditPath: editPath}
 	case OpRename:
+		if f, ok := m.SelectedFolder(); ok {
+			return m.renameFolder(f, text)
+		}
 		s, ok := m.Selected()
 		if !ok {
 			return m, Effect{}
 		}
-		newFn, act, err := automations.RenameInStore(m.store, s.Filename, text)
+		newFn, act, err := automations.RenameInStore(m.store, s.Key, text)
 		if errors.Is(err, automations.ErrUnchangedName) {
 			return m, Effect{Info: "The name is unchanged."}
 		}
@@ -192,4 +221,29 @@ func (m Model) applyInput(op InputOp, text string) (Model, Effect) {
 		return m, Effect{}
 	}
 	return m, Effect{}
+}
+
+// createFolder makes a top-level folder; folders go one level deep.
+func (m Model) createFolder(text string) (Model, Effect) {
+	if m.folder != "" {
+		return m, Effect{Warn: "Folders go one level deep: make the folder at the top level."}
+	}
+	name, act, err := automations.CreateFolder(m.store, text)
+	if err != nil {
+		return m, Effect{Err: fmt.Errorf("create folder failed: %w", err)}
+	}
+	m.keep = name + "/"
+	return m.Reload(), Effect{Action: &act}
+}
+
+func (m Model) renameFolder(old, text string) (Model, Effect) {
+	name, act, err := automations.RenameFolder(m.store, old, text)
+	if errors.Is(err, automations.ErrUnchangedName) {
+		return m, Effect{Info: "The name is unchanged."}
+	}
+	if err != nil {
+		return m, Effect{Err: fmt.Errorf("rename folder: %w", err)}
+	}
+	m.keep = name + "/"
+	return m.Reload(), Effect{Action: &act}
 }
