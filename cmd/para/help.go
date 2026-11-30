@@ -77,7 +77,7 @@ var helpRelatedBindings = []statusbar.Binding{
 	{Key: "esc/←", Label: "back to PARA"},
 }
 
-var helpSkillsBindings = []statusbar.Binding{
+var helpAutomationsBindings = []statusbar.Binding{
 	{Key: "↑/↓", Label: "move (with 3-row scrolloff margin)"},
 	{Key: "enter", Label: "execute the selected automation"},
 	{Key: "gg/G", Label: "first/last automation"},
@@ -89,7 +89,7 @@ var helpSkillsBindings = []statusbar.Binding{
 	{Key: "Y/X", Label: "cancel yank/cut"},
 	{Key: "p/P", Label: "paste/paste over (yank in same notebook duplicates as _1)"},
 	{Key: "d/D", Label: "trash (u undoes it)/delete permanently"},
-	{Key: "a", Label: "new automation in .skills/ (opens $EDITOR)"},
+	{Key: "a", Label: "new automation in .automations/ (opens $EDITOR)"},
 	{Key: "r", Label: "rename automation"},
 	{Key: "e", Label: "edit in $EDITOR"},
 	{Key: "c", Label: "copy the full path of the selected automation to the clipboard"},
@@ -140,7 +140,7 @@ func (m model) helpSections() []helppopup.Section {
 func (m model) helpLocalBindings() []statusbar.Binding {
 	switch m.focus {
 	case panelBlank:
-		return helpSkillsBindings
+		return helpAutomationsBindings
 	case panelPARA:
 		return helpParaBindings
 	case panelRelated:

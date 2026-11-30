@@ -1,4 +1,4 @@
-package skills
+package automations
 
 import (
 	"testing"
@@ -13,7 +13,7 @@ func TestCreateRenameTrashDeleteInStore(t *testing.T) {
 	root := t.TempDir()
 	st := store.NewMarkdown(root)
 
-	// Create skill
+	// Create automation
 	fn, createAct, err := CreateInStore(st, "summarize", ModeNote)
 	require.NoError(t, err)
 	assert.Equal(t, "summarize.md", fn)
@@ -35,7 +35,7 @@ func TestCreateRenameTrashDeleteInStore(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 
-	// Rename skill
+	// Rename automation
 	newFn, renameAct, err := RenameInStore(st, "summarize.md", "brief")
 	require.NoError(t, err)
 	assert.Equal(t, "brief.md", newFn)
@@ -54,7 +54,7 @@ func TestCreateRenameTrashDeleteInStore(t *testing.T) {
 	assert.Equal(t, "summarize", list[0].Name)
 	assert.Equal(t, "summarize.md", list[0].Filename)
 
-	// Trash skill and undo
+	// Trash automation and undo
 	trashAct, err := TrashInStore(st, []string{"summarize.md"})
 	require.NoError(t, err)
 	list, err = List(root)
@@ -79,7 +79,7 @@ func TestPasteDuplicateAndCrossNotebook(t *testing.T) {
 	stA := store.NewMarkdown(rootA)
 	stB := store.NewMarkdown(rootB)
 
-	writeSkill(t, rootA, Skill{
+	writeAutomation(t, rootA, Automation{
 		Name:        "review",
 		Description: "Code review prompt",
 		Mode:        ModeInteractive,

@@ -1,4 +1,4 @@
-package skills
+package automations
 
 import (
 	"bytes"
@@ -34,7 +34,7 @@ var (
 	ErrOutputTooLarge = errors.New("agent output is too large")
 )
 
-// NoteResult describes a note created by running a skill in ModeNote.
+// NoteResult describes a note created by running an automation in ModeNote.
 type NoteResult struct {
 	// Rel is the new note's path relative to the notebook root.
 	Rel string
@@ -42,21 +42,21 @@ type NoteResult struct {
 	Action undo.Action
 }
 
-// ErrNoAgentFound is returned when the configured skills command is not on PATH.
+// ErrNoAgentFound is returned when the configured automations command is not on PATH.
 var ErrNoAgentFound = errors.New("the automation agent command was not found on PATH")
 
 // promptPlaceholder in Runner.Args is replaced by the prompt.
 const promptPlaceholder = "{prompt}"
 
 // Runner runs the configured AI command: once, in print mode, for note and
-// import skills, or as an interactive session. It knows no tool by name; the
-// arguments come from the skills.agent config.
+// import automations, or as an interactive session. It knows no tool by name; the
+// arguments come from the automations.agent config.
 type Runner struct {
 	// Name is the command's name, for display.
 	Name string
 	// Command is the executable to run.
 	Command string
-	// Args make the command answer once and exit; see config.SkillsAgent.
+	// Args make the command answer once and exit; see config.AutomationsAgent.
 	Args            []string
 	PromptOnStdin   bool
 	InteractiveArgs []string
@@ -64,10 +64,10 @@ type Runner struct {
 }
 
 // NewRunner builds a Runner from the config, finding the command on PATH.
-func NewRunner(cfg config.SkillsAgent) (Runner, error) {
+func NewRunner(cfg config.AutomationsAgent) (Runner, error) {
 	path, err := exec.LookPath(cfg.Command)
 	if err != nil {
-		return Runner{}, fmt.Errorf("%w: %s (set skills.agent.command in the config file)", ErrNoAgentFound, cfg.Command)
+		return Runner{}, fmt.Errorf("%w: %s (set automations.agent.command in the config file)", ErrNoAgentFound, cfg.Command)
 	}
 	timeout := cfg.Timeout
 	if timeout <= 0 {
@@ -89,12 +89,12 @@ Do NOT use tools to create, write, or modify files on disk. If the user instruct
 Do NOT include conversational preambles or meta-commentary (such as "Here is the note:" or "I have created...").
 Do NOT wrap the entire response in an outer markdown code block fence.`
 
-// BuildPrompt combines the non-interactive system rules, skill instructions,
+// BuildPrompt combines the non-interactive system rules, automation instructions,
 // and note context into a prompt for ModeNote.
-func BuildPrompt(s Skill, noteName, noteContent string) string {
+func BuildPrompt(s Automation, noteName, noteContent string) string {
 	var buf strings.Builder
 	buf.WriteString(noteSystemInstruction)
-	buf.WriteString("\n\nSkill Instructions:\n")
+	buf.WriteString("\n\nAutomation Instructions:\n")
 	buf.WriteString(s.Body)
 	if strings.TrimSpace(noteContent) != "" || strings.TrimSpace(noteName) != "" {
 		buf.WriteString("\n\n---\n")
@@ -105,10 +105,10 @@ func BuildPrompt(s Skill, noteName, noteContent string) string {
 	return buf.String()
 }
 
-// BuildInteractivePrompt combines the skill instructions and note context for
+// BuildInteractivePrompt combines the automation instructions and note context for
 // an interactive CLI session (ModeInteractive), without the non-interactive
 // tool/conversation restrictions.
-func BuildInteractivePrompt(s Skill, noteRel, noteContent string) string {
+func BuildInteractivePrompt(s Automation, noteRel, noteContent string) string {
 	var buf strings.Builder
 	buf.WriteString(s.Body)
 	if strings.TrimSpace(noteRel) != "" || strings.TrimSpace(noteContent) != "" {
@@ -120,19 +120,19 @@ func BuildInteractivePrompt(s Skill, noteRel, noteContent string) string {
 	return buf.String()
 }
 
-// BuildImportPrompt combines a custom ModeImport skill body with the built-in
-// import prompt contract so that short skill instructions still produce the
+// BuildImportPrompt combines a custom ModeImport automation body with the built-in
+// import prompt contract so that short automation instructions still produce the
 // JSON schema expected by the digest parser.
-func BuildImportPrompt(defaultPrompt, skillBody string) string {
-	body := strings.TrimSpace(skillBody)
+func BuildImportPrompt(defaultPrompt, automationBody string) string {
+	body := strings.TrimSpace(automationBody)
 	if body == "" {
 		return defaultPrompt
 	}
-	// If the skill body already defines the JSON response contract, use it whole.
+	// If the automation body already defines the JSON response contract, use it whole.
 	if strings.Contains(body, `"notes"`) && strings.Contains(body, `"topic"`) {
 		return body
 	}
-	return strings.TrimSpace(defaultPrompt) + "\n\nAdditional Skill Instructions:\n" + body
+	return strings.TrimSpace(defaultPrompt) + "\n\nAdditional Automation Instructions:\n" + body
 }
 
 // InteractiveCmd constructs an *exec.Cmd to run an interactive session in dir,
@@ -188,7 +188,7 @@ func (r Runner) runPrint(ctx context.Context, fallbackDir, prompt string) (strin
 	if onStdin {
 		cmd.Stdin = strings.NewReader(prompt)
 	}
-	if tmpDir, err := os.MkdirTemp("", "para-skill-"); err == nil {
+	if tmpDir, err := os.MkdirTemp("", "para-automation-"); err == nil {
 		defer os.RemoveAll(tmpDir)
 		cmd.Dir = tmpDir
 	} else {
@@ -226,17 +226,17 @@ func (e *runError) Error() string {
 
 func (e *runError) Unwrap() error { return e.err }
 
-// RunNote executes the skill non-interactively against a note, and writes the result
+// RunNote executes the automation non-interactively against a note, and writes the result
 // to a new note with a datetime suffix in the same folder as the original note.
 // Returns the relative path of the new note.
-func (r Runner) RunNote(ctx context.Context, notebookRoot, relNotePath, noteContent string, s Skill, now time.Time) (string, error) {
+func (r Runner) RunNote(ctx context.Context, notebookRoot, relNotePath, noteContent string, s Automation, now time.Time) (string, error) {
 	res, err := r.RunNoteInStore(ctx, store.NewMarkdown(notebookRoot), notebookRoot, relNotePath, noteContent, s, now)
 	return res.Rel, err
 }
 
-// RunNoteInStore executes the skill non-interactively against a note and creates
+// RunNoteInStore executes the automation non-interactively against a note and creates
 // the timestamped output note via st.Create, returning the relative path and undo.Action.
-func (r Runner) RunNoteInStore(ctx context.Context, st store.Store, notebookRoot, relNotePath, noteContent string, s Skill, now time.Time) (NoteResult, error) {
+func (r Runner) RunNoteInStore(ctx context.Context, st store.Store, notebookRoot, relNotePath, noteContent string, s Automation, now time.Time) (NoteResult, error) {
 	if strings.TrimSpace(s.Body) == "" {
 		return NoteResult{}, ErrEmptyBody
 	}
@@ -334,7 +334,7 @@ func stripOuterMarkdownFence(s string) string {
 	return s
 }
 
-// AgentDigester is a digest.Digester that runs the configured skills agent in
+// AgentDigester is a digest.Digester that runs the configured automations agent in
 // print mode and parses its JSON answer with digest.Parse. The agent is told the
 // answer's schema in the prompt, since para knows no tool's schema flag.
 type AgentDigester struct {

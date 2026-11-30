@@ -36,7 +36,7 @@ func (m model) withNotebooks(notebooks []config.Notebook, active int, retentionD
 	m.notebooks, m.activeNotebook, m.retentionDays = notebooks, active, retentionDays
 	if active >= 0 && active < len(notebooks) {
 		m.purged[notebooks[active].Path] = true
-		m.skills = m.skills.SetNotebook(m.store, notebooks[active].Path, m.agent.Name)
+		m.automations = m.automations.SetNotebook(m.store, notebooks[active].Path, m.agent.Name)
 	}
 	return m
 }
@@ -139,7 +139,7 @@ func (m model) switchNotebook(i int) model {
 	m.session.notebook = nb.Path
 	m = m.loadMarks().restorePosition().resizePanels()
 	m.activeNotebook = i
-	m.skills = m.skills.SetNotebook(m.store, nb.Path, m.agent.Name)
+	m.automations = m.automations.SetNotebook(m.store, nb.Path, m.agent.Name)
 	m.gitSync = nil
 	m.focus = panelPARA
 	return m.notifyPurge(purged, purgeErr).refreshLinks()

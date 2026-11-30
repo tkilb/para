@@ -12,63 +12,63 @@ import (
 )
 
 const (
-	defaultSkillsCommand = "claude"
-	defaultSkillsTimeout = 5 * time.Minute
-	promptStdin          = "stdin"
-	promptArg            = "arg"
+	defaultAutomationsCommand = "claude"
+	defaultAutomationsTimeout = 5 * time.Minute
+	promptStdin               = "stdin"
+	promptArg                 = "arg"
 )
 
-// defaultSkillsArgs make claude answer once from stdin with no tools. Para
+// defaultAutomationsArgs make claude answer once from stdin with no tools. Para
 // knows no other tool's flags: any other command must set its own args.
-var defaultSkillsArgs = []string{"-p", "--tools", "", "--disable-slash-commands"}
+var defaultAutomationsArgs = []string{"-p", "--tools", "", "--disable-slash-commands"}
 
-// Skills configures notebook skills.
-type Skills struct {
-	Agent SkillsAgent
+// Automations configures notebook automations.
+type Automations struct {
+	Agent AutomationsAgent
 }
 
-// SkillsAgent is the AI command that runs skills. Any command-line tool works:
+// AutomationsAgent is the AI command that runs automations. Any command-line tool works:
 // para only needs to know how to start it.
-type SkillsAgent struct {
+type AutomationsAgent struct {
 	// Command is a name on the PATH or a path.
 	Command string
 	// Args are the arguments that make the command answer once and exit
-	// (print mode), used by note and import skills. They should also keep the
+	// (print mode), used by note and import automations. They should also keep the
 	// command from using tools, since a note's text is untrusted. An argument
 	// of {prompt} is replaced by the prompt; without one, and when the prompt
 	// is not on stdin, the prompt is added as the last argument.
 	Args []string
 	// PromptOnStdin sends the prompt on stdin instead of as an argument.
 	PromptOnStdin bool
-	// InteractiveArgs come before the prompt when a skill opens an
+	// InteractiveArgs come before the prompt when an automation opens an
 	// interactive session.
 	InteractiveArgs []string
 	Timeout         time.Duration
 }
 
-// parseSkills reads the skills section: a mapping whose only key is agent. An
+// parseAutomations reads the automations section: a mapping whose only key is agent. An
 // absent or empty section gives the claude defaults.
-func parseSkills(n *yaml.Node) (Skills, error) {
-	s := Skills{Agent: SkillsAgent{
-		Command:       defaultSkillsCommand,
-		Args:          append([]string(nil), defaultSkillsArgs...),
+func parseAutomations(n *yaml.Node) (Automations, error) {
+	s := Automations{Agent: AutomationsAgent{
+		Command:       defaultAutomationsCommand,
+		Args:          append([]string(nil), defaultAutomationsArgs...),
 		PromptOnStdin: true,
-		Timeout:       defaultSkillsTimeout,
+		Timeout:       defaultAutomationsTimeout,
 	}}
 	if isEmpty(n) {
 		return s, nil
 	}
 	if n.Kind != yaml.MappingNode {
-		return s, errors.New("skills must be a mapping, for example: skills: {agent: {command: claude}}")
+		return s, errors.New("automations must be a mapping, for example: automations: {agent: {command: claude}}")
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		name, val := n.Content[i].Value, n.Content[i+1]
 		if name != "agent" {
-			return Skills{}, fmt.Errorf("skills entry %q is not known; the only entry is agent", name)
+			return Automations{}, fmt.Errorf("automations entry %q is not known; the only entry is agent", name)
 		}
-		a, err := parseSkillsAgent(val)
+		a, err := parseAutomationsAgent(val)
 		if err != nil {
-			return Skills{}, err
+			return Automations{}, err
 		}
 		s.Agent = a
 	}
@@ -79,13 +79,13 @@ func isEmpty(n *yaml.Node) bool {
 	return n.Kind == 0 || (n.Kind == yaml.ScalarNode && n.Tag == "!!null")
 }
 
-func parseSkillsAgent(n *yaml.Node) (SkillsAgent, error) {
-	a := SkillsAgent{Command: defaultSkillsCommand, Timeout: defaultSkillsTimeout}
+func parseAutomationsAgent(n *yaml.Node) (AutomationsAgent, error) {
+	a := AutomationsAgent{Command: defaultAutomationsCommand, Timeout: defaultAutomationsTimeout}
 	if isEmpty(n) {
 		return withClaudeDefaults(a), nil
 	}
 	if n.Kind != yaml.MappingNode {
-		return a, errors.New("skills.agent must be a mapping, for example: skills.agent: {command: claude}")
+		return a, errors.New("automations.agent must be a mapping, for example: automations.agent: {command: claude}")
 	}
 	var haveArgs, havePrompt bool
 	for i := 0; i+1 < len(n.Content); i += 2 {
@@ -103,17 +103,17 @@ func parseSkillsAgent(n *yaml.Node) (SkillsAgent, error) {
 			a.PromptOnStdin, err = promptMode(val)
 			havePrompt = true
 		case "timeout":
-			a.Timeout, err = skillsTimeout(val)
+			a.Timeout, err = automationsTimeout(val)
 		default:
-			return SkillsAgent{}, fmt.Errorf("skills.agent entry %q is not known; the entries are command, args, prompt, interactive_args and timeout", name)
+			return AutomationsAgent{}, fmt.Errorf("automations.agent entry %q is not known; the entries are command, args, prompt, interactive_args and timeout", name)
 		}
 		if err != nil {
-			return SkillsAgent{}, err
+			return AutomationsAgent{}, err
 		}
 	}
-	if filepath.Base(a.Command) == defaultSkillsCommand {
+	if filepath.Base(a.Command) == defaultAutomationsCommand {
 		if !haveArgs {
-			a.Args = append([]string(nil), defaultSkillsArgs...)
+			a.Args = append([]string(nil), defaultAutomationsArgs...)
 		}
 		if !havePrompt {
 			a.PromptOnStdin = true
@@ -121,14 +121,14 @@ func parseSkillsAgent(n *yaml.Node) (SkillsAgent, error) {
 		return a, nil
 	}
 	if !haveArgs {
-		return SkillsAgent{}, fmt.Errorf("skills.agent.args is required for %s: list the arguments that make it answer once and exit without tools", a.Command)
+		return AutomationsAgent{}, fmt.Errorf("automations.agent.args is required for %s: list the arguments that make it answer once and exit without tools", a.Command)
 	}
 	return a, nil
 }
 
 // withClaudeDefaults fills the print-mode arguments and stdin prompt of claude.
-func withClaudeDefaults(a SkillsAgent) SkillsAgent {
-	a.Args = append([]string(nil), defaultSkillsArgs...)
+func withClaudeDefaults(a AutomationsAgent) AutomationsAgent {
+	a.Args = append([]string(nil), defaultAutomationsArgs...)
 	a.PromptOnStdin = true
 	return a
 }
@@ -138,7 +138,7 @@ func commandWord(n *yaml.Node) (string, error) {
 	bad := n.Kind != yaml.ScalarNode || s == "" || strings.HasPrefix(s, "-") ||
 		strings.IndexFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0
 	if bad {
-		return "", errors.New("skills.agent.command must be one word with no spaces, such as claude or a path")
+		return "", errors.New("automations.agent.command must be one word with no spaces, such as claude or a path")
 	}
 	return s, nil
 }
@@ -146,7 +146,7 @@ func commandWord(n *yaml.Node) (string, error) {
 // stringList reads a list of text values. An empty value is kept, because an
 // argument such as --tools "" needs one.
 func stringList(key string, n *yaml.Node) ([]string, error) {
-	errBad := fmt.Errorf("skills.agent.%s must be a list of text values, for example: [-p, --no-tools]", key)
+	errBad := fmt.Errorf("automations.agent.%s must be a list of text values, for example: [-p, --no-tools]", key)
 	if n.Kind != yaml.SequenceNode {
 		return nil, errBad
 	}
@@ -167,11 +167,11 @@ func promptMode(n *yaml.Node) (onStdin bool, err error) {
 	case promptArg:
 		return false, nil
 	}
-	return false, errors.New("skills.agent.prompt must be stdin or arg")
+	return false, errors.New("automations.agent.prompt must be stdin or arg")
 }
 
-func skillsTimeout(n *yaml.Node) (time.Duration, error) {
-	errBad := fmt.Errorf("skills.agent.timeout must be a duration with a unit from 1s to %s, for example: 5m", maxDigestTimeout)
+func automationsTimeout(n *yaml.Node) (time.Duration, error) {
+	errBad := fmt.Errorf("automations.agent.timeout must be a duration with a unit from 1s to %s, for example: 5m", maxDigestTimeout)
 	if n.Kind != yaml.ScalarNode {
 		return 0, errBad
 	}

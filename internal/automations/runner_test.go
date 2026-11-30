@@ -1,4 +1,4 @@
-package skills
+package automations
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 )
 
 func TestBuildPromptVsInteractivePrompt(t *testing.T) {
-	s := Skill{
+	s := Automation{
 		Name: "summarize",
 		Body: "Please summarize this document.",
 	}
@@ -80,13 +80,13 @@ func TestPrintArgs(t *testing.T) {
 }
 
 func TestNewRunnerNeedsTheCommand(t *testing.T) {
-	_, err := NewRunner(config.SkillsAgent{Command: "para-no-such-command-xyz"})
+	_, err := NewRunner(config.AutomationsAgent{Command: "para-no-such-command-xyz"})
 	require.ErrorIs(t, err, ErrNoAgentFound)
 
 	dir := t.TempDir()
 	script := filepath.Join(dir, "tool.sh")
 	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\n"), 0o755))
-	r, err := NewRunner(config.SkillsAgent{Command: script, Args: []string{"-p"}, PromptOnStdin: true})
+	r, err := NewRunner(config.AutomationsAgent{Command: script, Args: []string{"-p"}, PromptOnStdin: true})
 	require.NoError(t, err)
 	assert.Equal(t, "tool.sh", r.Name)
 	assert.Equal(t, script, r.Command)
@@ -122,7 +122,7 @@ people: [Alice B.]
 	origNotePath := filepath.Join(noteDir, "plan.md")
 	require.NoError(t, os.WriteFile(origNotePath, []byte(origContent), 0o644))
 
-	s := Skill{
+	s := Automation{
 		Name: "summarizer",
 		Mode: ModeNote,
 		Body: "Summarize this note",
@@ -203,7 +203,7 @@ func TestRunNoteSendsClaudePromptOnStdin(t *testing.T) {
 	runner := Runner{Command: scriptPath, Args: []string{"-p", "--tools", ""}, PromptOnStdin: true, Timeout: 10 * time.Second}
 	// A note far larger than one argument may be on Linux (128 KiB).
 	big := strings.Repeat("0123456789abcdef", 32*1024) // 512 KiB
-	s := Skill{Name: "echo", Mode: ModeNote, Body: "Echo this"}
+	s := Automation{Name: "echo", Mode: ModeNote, Body: "Echo this"}
 
 	res, err := runner.RunNoteInStore(context.Background(), st, tempDir, "big.md", big, s, time.Now())
 	require.NoError(t, err)

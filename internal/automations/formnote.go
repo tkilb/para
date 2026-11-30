@@ -1,4 +1,4 @@
-package skills
+package automations
 
 import (
 	"errors"
@@ -11,11 +11,11 @@ import (
 	"github.com/tkilb/para/internal/store"
 )
 
-// CreateFormNote validates values against the form skill, renders its body
-// into a new note and creates it in st. The note goes in the skill's dest
+// CreateFormNote validates values against the form automation, renders its body
+// into a new note and creates it in st. The note goes in the automation's dest
 // folder, or in currentDir (relative to the notebook root; "" is the root) when
-// the skill has none. A taken name gets a numeric suffix.
-func CreateFormNote(st store.Store, s Skill, values map[string]string, currentDir string, now time.Time) (NoteResult, error) {
+// the automation has none. A taken name gets a numeric suffix.
+func CreateFormNote(st store.Store, s Automation, values map[string]string, currentDir string, now time.Time) (NoteResult, error) {
 	if s.Mode != ModeForm {
 		return NoteResult{}, fmt.Errorf("%q is not a form automation", s.Name)
 	}

@@ -1,4 +1,4 @@
-package skillsui
+package automationsui
 
 import (
 	"maps"
@@ -8,7 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/tkilb/para/internal/skills"
+	"github.com/tkilb/para/internal/automations"
 	"github.com/tkilb/para/internal/store"
 	"github.com/tkilb/para/internal/ui/panel"
 	"github.com/tkilb/para/internal/undo"
@@ -79,7 +79,7 @@ type clipState struct {
 	set       map[string]bool
 }
 
-// ConfirmOp identifies a pending yes/no confirmation for the skills panel.
+// ConfirmOp identifies a pending yes/no confirmation for the automations panel.
 type ConfirmOp int
 
 const (
@@ -88,14 +88,14 @@ const (
 	OpOverwritePaste
 )
 
-// Confirm describes a yes/no confirmation prompt requested by the skills panel.
+// Confirm describes a yes/no confirmation prompt requested by the automations panel.
 type Confirm struct {
 	Prompt string
 	Op     ConfirmOp
 	Danger bool
 }
 
-// InputOp identifies a text prompt requested by the skills panel.
+// InputOp identifies a text prompt requested by the automations panel.
 type InputOp int
 
 const (
@@ -105,7 +105,7 @@ const (
 	OpClearSearch
 )
 
-// Prompt describes a one-line text input requested by the skills panel.
+// Prompt describes a one-line text input requested by the automations panel.
 type Prompt struct {
 	Title       string
 	Label       string
@@ -116,13 +116,13 @@ type Prompt struct {
 	CancelOp    InputOp
 }
 
-// Effect describes side effects the root model should perform after a skills panel update.
+// Effect describes side effects the root model should perform after an update in the automations panel.
 type Effect struct {
 	Action   *undo.Action
 	Info     string
 	Warn     string
 	Err      error
-	Execute  *skills.Skill
+	Execute  *automations.Automation
 	EditPath string
 	CopyPath string
 	Confirm  *Confirm
@@ -130,12 +130,12 @@ type Effect struct {
 	Leave    bool
 }
 
-// Model represents the state of the [1] Skills panel.
+// Model represents the state of the [1] Automations panel.
 type Model struct {
 	store        store.Store
 	notebookRoot string
 	agentName    string
-	skills       []skills.Skill
+	automations  []automations.Automation
 	loadErr      error
 	cursor       int
 	top          int
@@ -148,13 +148,13 @@ type Model struct {
 	search       string
 }
 
-// New creates an empty skills panel model.
+// New creates an empty automations panel model.
 func New() Model {
 	return Model{innerRows: defaultInnerRows}
 }
 
-// SetNotebook updates the notebook root, store, and agent name (for display), reloading skills from disk.
-// The yank/cut clipboard buffer is preserved across notebook switches so skills can
+// SetNotebook updates the notebook root, store, and agent name (for display), reloading automations from disk.
+// The yank/cut clipboard buffer is preserved across notebook switches so automations can
 // be copied or moved between notebooks.
 func (m Model) SetNotebook(st store.Store, root, agentName string) Model {
 	m.store = st
@@ -177,22 +177,22 @@ func (m Model) Resize(visibleRows int) Model {
 }
 
 func (m Model) syncScroll() Model {
-	m.top = panel.ScrollTop(m.top, m.cursor, len(m.skills), max(m.innerRows, 1), panel.ScrollOff)
+	m.top = panel.ScrollTop(m.top, m.cursor, len(m.automations), max(m.innerRows, 1), panel.ScrollOff)
 	return m
 }
 
-// Reload re-reads skills from .skills/ in notebookRoot, keeping the cursor on the same skill.
+// Reload re-reads automations from .automations/ in notebookRoot, keeping the cursor on the same automation.
 func (m Model) Reload() Model {
 	if m.notebookRoot == "" {
-		m.skills = nil
+		m.automations = nil
 		m.loadErr = nil
 		m.cursor = 0
 		m.top = 0
 		return m
 	}
 	want := m.wantedFilename()
-	loaded, err := skills.List(m.notebookRoot)
-	m.skills = loaded
+	loaded, err := automations.List(m.notebookRoot)
+	m.automations = loaded
 	m.loadErr = err
 	m.cursor = restoreCursor(loaded, m.cursor, want)
 	m.keep = ""
@@ -205,13 +205,13 @@ func (m Model) wantedFilename() string {
 	if m.keep != "" {
 		return m.keep
 	}
-	if m.cursor >= 0 && m.cursor < len(m.skills) {
-		return m.skills[m.cursor].Filename
+	if m.cursor >= 0 && m.cursor < len(m.automations) {
+		return m.automations[m.cursor].Filename
 	}
 	return ""
 }
 
-func restoreCursor(list []skills.Skill, cursor int, keep string) int {
+func restoreCursor(list []automations.Automation, cursor int, keep string) int {
 	if keep != "" {
 		for i, s := range list {
 			if s.Filename == keep || s.Name == keep {
@@ -222,7 +222,7 @@ func restoreCursor(list []skills.Skill, cursor int, keep string) int {
 	return min(max(cursor, 0), max(len(list)-1, 0))
 }
 
-func prunedSelection(sel map[string]bool, list []skills.Skill) map[string]bool {
+func prunedSelection(sel map[string]bool, list []automations.Automation) map[string]bool {
 	if len(sel) == 0 {
 		return nil
 	}
@@ -238,17 +238,17 @@ func prunedSelection(sel map[string]bool, list []skills.Skill) map[string]bool {
 	return out
 }
 
-// Skills returns the currently loaded list of skills.
-func (m Model) Skills() []skills.Skill {
-	return m.skills
+// Automations returns the currently loaded list of automations.
+func (m Model) Automations() []automations.Automation {
+	return m.automations
 }
 
-// Selected returns the currently highlighted skill, if any.
-func (m Model) Selected() (skills.Skill, bool) {
-	if len(m.skills) == 0 || m.cursor < 0 || m.cursor >= len(m.skills) {
-		return skills.Skill{}, false
+// Selected returns the currently highlighted automation, if any.
+func (m Model) Selected() (automations.Automation, bool) {
+	if len(m.automations) == 0 || m.cursor < 0 || m.cursor >= len(m.automations) {
+		return automations.Automation{}, false
 	}
-	return m.skills[m.cursor], true
+	return m.automations[m.cursor], true
 }
 
 // Cursor returns the cursor index.
@@ -256,9 +256,9 @@ func (m Model) Cursor() int {
 	return m.cursor
 }
 
-// Count returns the number of skills loaded.
+// Count returns the number of automations loaded.
 func (m Model) Count() int {
-	return len(m.skills)
+	return len(m.automations)
 }
 
 // Active reports whether visual selection, search, or multi-selection is active
@@ -280,14 +280,14 @@ func (m Model) Escape() Model {
 	return m
 }
 
-// RowAt maps a content row index (0 is first row inside top border) to a skill index.
+// RowAt maps a content row index (0 is first row inside top border) to an automation index.
 func (m Model) RowAt(row int) (int, bool) {
-	return panel.RowAtScroll(row, m.top, m.cursor, len(m.skills), max(m.innerRows, 1))
+	return panel.RowAtScroll(row, m.top, m.cursor, len(m.automations), max(m.innerRows, 1))
 }
 
 // SelectRow puts the cursor on row i.
 func (m Model) SelectRow(i int) Model {
-	if i >= 0 && i < len(m.skills) {
+	if i >= 0 && i < len(m.automations) {
 		m.cursor = i
 		m.applyVisual()
 	}
@@ -316,7 +316,7 @@ func (m Model) update(msg tea.KeyMsg) (Model, Effect) {
 			m.pendingG = true
 		}
 	case "G":
-		m.moveTo(len(m.skills) - 1)
+		m.moveTo(len(m.automations) - 1)
 	case "ctrl+u", "pgup":
 		m.move(-max(m.innerRows, 1))
 	case "ctrl+d", "pgdown":
@@ -362,7 +362,7 @@ func (m Model) update(msg tea.KeyMsg) (Model, Effect) {
 		if s, ok := m.Selected(); ok {
 			path := s.Path
 			if path == "" && m.notebookRoot != "" {
-				path = filepath.Join(skills.Dir(m.notebookRoot), s.Filename)
+				path = filepath.Join(automations.Dir(m.notebookRoot), s.Filename)
 			}
 			return m, Effect{EditPath: path}
 		}
@@ -370,7 +370,7 @@ func (m Model) update(msg tea.KeyMsg) (Model, Effect) {
 		if s, ok := m.Selected(); ok {
 			path := s.Path
 			if path == "" && m.notebookRoot != "" {
-				path = filepath.Join(skills.Dir(m.notebookRoot), s.Filename)
+				path = filepath.Join(automations.Dir(m.notebookRoot), s.Filename)
 			}
 			return m, Effect{CopyPath: path}
 		}
@@ -395,16 +395,16 @@ func (m Model) update(msg tea.KeyMsg) (Model, Effect) {
 }
 
 func (m *Model) move(delta int) {
-	if len(m.skills) == 0 {
+	if len(m.automations) == 0 {
 		m.cursor = 0
 		return
 	}
-	m.cursor = min(max(m.cursor+delta, 0), len(m.skills)-1)
+	m.cursor = min(max(m.cursor+delta, 0), len(m.automations)-1)
 	m.applyVisual()
 }
 
 func (m *Model) moveTo(i int) {
-	if len(m.skills) == 0 {
+	if len(m.automations) == 0 {
 		m.cursor = 0
 		return
 	}
@@ -412,16 +412,16 @@ func (m *Model) moveTo(i int) {
 }
 
 func (m *Model) toggleHovered() {
-	if m.visual.mode != visualOff || m.cursor >= len(m.skills) {
+	if m.visual.mode != visualOff || m.cursor >= len(m.automations) {
 		return
 	}
-	fn := m.skills[m.cursor].Filename
+	fn := m.automations[m.cursor].Filename
 	m.selected = withFilename(m.selected, fn, !m.selected[fn])
 	m.move(1)
 }
 
 func (m *Model) startVisual(mode visualMode) {
-	if m.cursor >= len(m.skills) {
+	if m.cursor >= len(m.automations) {
 		return
 	}
 	if m.visual.mode == mode {
@@ -434,11 +434,11 @@ func (m *Model) startVisual(mode visualMode) {
 
 func (m *Model) selectAll() {
 	m.visual = visualState{}
-	if len(m.skills) == 0 {
+	if len(m.automations) == 0 {
 		return
 	}
-	all := make(map[string]bool, len(m.skills))
-	for _, s := range m.skills {
+	all := make(map[string]bool, len(m.automations))
+	for _, s := range m.automations {
 		all[s.Filename] = true
 	}
 	m.selected = all
@@ -453,8 +453,8 @@ func (m *Model) applyVisual() {
 	if sel == nil {
 		sel = map[string]bool{}
 	}
-	for i := lo; i <= hi && i < len(m.skills); i++ {
-		fn := m.skills[i].Filename
+	for i := lo; i <= hi && i < len(m.automations); i++ {
+		fn := m.automations[i].Filename
 		if m.visual.mode == visualSelect {
 			sel[fn] = true
 		} else {
@@ -477,20 +477,20 @@ func withFilename(set map[string]bool, fn string, on bool) map[string]bool {
 	return c
 }
 
-func (m Model) targets() []skills.Skill {
-	var out []skills.Skill
-	for _, s := range m.skills {
+func (m Model) targets() []automations.Automation {
+	var out []automations.Automation
+	for _, s := range m.automations {
 		if m.selected[s.Filename] {
 			out = append(out, s)
 		}
 	}
-	if len(out) == 0 && m.cursor >= 0 && m.cursor < len(m.skills) {
-		out = append(out, m.skills[m.cursor])
+	if len(out) == 0 && m.cursor >= 0 && m.cursor < len(m.automations) {
+		out = append(out, m.automations[m.cursor])
 	}
 	return out
 }
 
-func targetFilenames(targets []skills.Skill) []string {
+func targetFilenames(targets []automations.Automation) []string {
 	out := make([]string, len(targets))
 	for i, s := range targets {
 		out[i] = s.Filename
@@ -499,7 +499,7 @@ func targetFilenames(targets []skills.Skill) []string {
 }
 
 func (m *Model) jumpToMatch(direction int, includeCurrent bool) {
-	n := len(m.skills)
+	n := len(m.automations)
 	if n == 0 || m.search == "" {
 		return
 	}
@@ -509,7 +509,7 @@ func (m *Model) jumpToMatch(direction int, includeCurrent bool) {
 	}
 	i = ((i % n) + n) % n
 	for range n {
-		if matches(m.skills[i], m.search) {
+		if matches(m.automations[i], m.search) {
 			m.moveTo(i)
 			return
 		}
@@ -517,7 +517,7 @@ func (m *Model) jumpToMatch(direction int, includeCurrent bool) {
 	}
 }
 
-func matches(s skills.Skill, query string) bool {
+func matches(s automations.Automation, query string) bool {
 	if query == "" {
 		return false
 	}

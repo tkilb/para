@@ -1,4 +1,4 @@
-package skillsui
+package automationsui
 
 import (
 	"fmt"
@@ -7,12 +7,12 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/tkilb/para/internal/skills"
+	"github.com/tkilb/para/internal/automations"
 	"github.com/tkilb/para/internal/textsafe"
 	"github.com/tkilb/para/internal/ui/panel"
 )
 
-func (m Model) markOf(s skills.Skill) mark {
+func (m Model) markOf(s automations.Automation) mark {
 	if m.clip.srcRoot == m.notebookRoot && m.clip.set[s.Filename] {
 		if m.clip.mode == clipCut {
 			return markCut
@@ -36,7 +36,7 @@ func (m Model) View(outerWidth, outerHeight int, focused bool) string {
 		if agentName == "" {
 			agentName = "no agent"
 		}
-		count := len(m.skills)
+		count := len(m.automations)
 		switch count {
 		case 0:
 			line = dimStyle.Render(fmt.Sprintf("%s · 0 automations", agentName))
@@ -59,15 +59,15 @@ func (m Model) View(outerWidth, outerHeight int, focused bool) string {
 	switch {
 	case m.loadErr != nil:
 		body = errorStyle.Render(ansi.Truncate(m.loadErr.Error(), width, "…"))
-	case len(m.skills) == 0:
+	case len(m.automations) == 0:
 		body = dimStyle.Render("(empty — press a to add an automation)")
 	default:
-		top := panel.ScrollTop(m.top, m.cursor, len(m.skills), height, panel.ScrollOff)
-		start, end := panel.Window(top, len(m.skills), height)
+		top := panel.ScrollTop(m.top, m.cursor, len(m.automations), height, panel.ScrollOff)
+		start, end := panel.Window(top, len(m.automations), height)
 		lines := make([]string, 0, end-start)
 		for i := start; i < end; i++ {
-			s := m.skills[i]
-			lines = append(lines, renderSkillRow(s, width, i == m.cursor && focused, m.markOf(s), m.search))
+			s := m.automations[i]
+			lines = append(lines, renderAutomationRow(s, width, i == m.cursor && focused, m.markOf(s), m.search))
 		}
 		body = strings.Join(lines, "\n")
 	}
@@ -92,13 +92,13 @@ func (m Model) statusText() string {
 	case clipCut:
 		parts = append(parts, fmt.Sprintf("%d cut", len(m.clip.filenames)))
 	}
-	if len(m.skills) > 0 {
-		parts = append(parts, fmt.Sprintf("%d/%d", m.cursor+1, len(m.skills)))
+	if len(m.automations) > 0 {
+		parts = append(parts, fmt.Sprintf("%d/%d", m.cursor+1, len(m.automations)))
 	}
 	return strings.Join(parts, " ")
 }
 
-func renderSkillRow(s skills.Skill, width int, cursor bool, mk mark, query string) string {
+func renderAutomationRow(s automations.Automation, width int, cursor bool, mk mark, query string) string {
 	if !matches(s, query) {
 		query = ""
 	}
@@ -153,11 +153,11 @@ func renderSkillRow(s skills.Skill, width int, cursor bool, mk mark, query strin
 		dimStyle.Render(right)
 }
 
-func modeBadge(mode skills.Mode) (string, lipgloss.Color) {
+func modeBadge(mode automations.Mode) (string, lipgloss.Color) {
 	switch mode {
-	case skills.ModeInteractive:
+	case automations.ModeInteractive:
 		return "chat", badgeInteractiveColor
-	case skills.ModeImport:
+	case automations.ModeImport:
 		return "imp ", badgeImportColor
 	default:
 		return "note", badgeNoteColor
@@ -192,7 +192,7 @@ func highlight(s, query string, base lipgloss.Style, onCursor bool) string {
 	return b.String()
 }
 
-func countSkills(n int) string {
+func countAutomations(n int) string {
 	if n == 1 {
 		return "1 automation"
 	}

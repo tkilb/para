@@ -1,4 +1,4 @@
-package skills
+package automations
 
 import (
 	"errors"
@@ -21,7 +21,7 @@ var (
 	ErrUnchangedName = errors.New("the name is unchanged")
 )
 
-// CreateInStore creates a new skill file in .skills/ with a starter template
+// CreateInStore creates a new automation file in .automations/ with a starter template
 // and returns the filename and undo.Action.
 func CreateInStore(st store.Store, inputName string, mode Mode) (string, undo.Action, error) {
 	filename, stem, err := CleanName(inputName)
@@ -37,7 +37,7 @@ func CreateInStore(st store.Store, inputName string, mode Mode) (string, undo.Ac
 	return filename, act, nil
 }
 
-// RenameInStore renames oldFilename to newInput inside .skills/, updating the
+// RenameInStore renames oldFilename to newInput inside .automations/, updating the
 // frontmatter name property to match the new stem, and returns one undo.Action.
 func RenameInStore(st store.Store, oldFilename, newInput string) (string, undo.Action, error) {
 	oldClean, oldStem, err := CleanName(oldFilename)
@@ -63,7 +63,7 @@ func RenameInStore(st store.Store, oldFilename, newInput string) (string, undo.A
 	acts = append(acts, moveAct)
 
 	// Update frontmatter name if valid frontmatter exists.
-	editAct, err := updateSkillName(st, newRel, oldStem, newStem, true)
+	editAct, err := updateAutomationName(st, newRel, oldStem, newStem, true)
 	if err != nil {
 		if rbErr := moveAct.Undo(); rbErr != nil {
 			err = errors.Join(err, fmt.Errorf("rollback: %w", rbErr))
@@ -77,8 +77,8 @@ func RenameInStore(st store.Store, oldFilename, newInput string) (string, undo.A
 	return newClean, undo.Group("rename "+oldClean+" to "+newClean, acts...), nil
 }
 
-// updateSkillName rewrites the frontmatter name property of the skill at rel.
-func updateSkillName(st store.Store, rel, oldStem, newStem string, always bool) (undo.Action, error) {
+// updateAutomationName rewrites the frontmatter name property of the automation at rel.
+func updateAutomationName(st store.Store, rel, oldStem, newStem string, always bool) (undo.Action, error) {
 	abs, err := st.Path(rel)
 	if err != nil {
 		return undo.Action{}, err
@@ -105,7 +105,7 @@ func updateSkillName(st store.Store, rel, oldStem, newStem string, always bool) 
 		postMod = postInfo.ModTime()
 	}
 	return undo.Action{
-		Description: "update skill name " + filepath.Base(rel),
+		Description: "update automation name " + filepath.Base(rel),
 		Undo: func() error {
 			if err := os.WriteFile(abs, before, info.Mode().Perm()); err != nil {
 				return err
@@ -125,7 +125,7 @@ func updateSkillName(st store.Store, rel, oldStem, newStem string, always bool) 
 	}, nil
 }
 
-// setNameInData rewrites the frontmatter name property of a skill file to
+// setNameInData rewrites the frontmatter name property of an automation file to
 // newStem, keeping every other property. ok is false when the file has no
 // valid frontmatter, or, unless always is set, when its name is neither blank
 // nor oldStem.
@@ -150,7 +150,7 @@ func setNameInData(filename string, before []byte, newStem, oldStem string, alwa
 	return after, true, nil
 }
 
-// TrashInStore moves the given skill filenames into .para/trash as a single
+// TrashInStore moves the given automation filenames into .para/trash as a single
 // undoable action. On error, any already-trashed items are rolled back.
 func TrashInStore(st store.Store, filenames []string) (undo.Action, error) {
 	var done []undo.Action
@@ -182,7 +182,7 @@ func TrashInStore(st store.Store, filenames []string) (undo.Action, error) {
 	return undo.Group(desc, done...), nil
 }
 
-// DeleteInStore permanently deletes the given skill filenames from .skills/.
+// DeleteInStore permanently deletes the given automation filenames from .automations/.
 func DeleteInStore(st store.Store, filenames []string) error {
 	for i, fn := range filenames {
 		clean, _, err := CleanName(fn)
@@ -197,7 +197,7 @@ func DeleteInStore(st store.Store, filenames []string) error {
 	return nil
 }
 
-// PasteItem describes one planned skill paste.
+// PasteItem describes one planned automation paste.
 type PasteItem struct {
 	SrcFilename string
 	DstFilename string
@@ -293,7 +293,7 @@ func ExecutePaste(srcStore, dstStore store.Store, plan PastePlan, cut bool) (und
 			return fail(err)
 		}
 
-		// If duplicating (e.g. foo.md -> foo_1.md), update the skill's name to match the new stem.
+		// If duplicating (e.g. foo.md -> foo_1.md), update the automation's name to match the new stem.
 		if it.Duplicate {
 			newStem := stemOf(it.DstFilename)
 			if renamed, ok, rErr := setNameInData(it.SrcFilename, data, newStem, "", true); rErr == nil && ok {

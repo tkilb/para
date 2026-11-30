@@ -1,4 +1,4 @@
-package skills
+package automations
 
 import (
 	"errors"
@@ -31,13 +31,13 @@ const (
 )
 
 var (
-	// ErrNoFields reports a form skill that defines no fields.
+	// ErrNoFields reports a form automation that defines no fields.
 	ErrNoFields = errors.New("form automation needs at least one field")
 	// ErrBadField reports an invalid field definition.
 	ErrBadField = errors.New("invalid form field")
 	// ErrBadDest reports a destination folder outside the notebook.
 	ErrBadDest = errors.New("invalid dest folder")
-	// ErrNoFilename reports a form skill whose filename renders empty.
+	// ErrNoFilename reports a form automation whose filename renders empty.
 	ErrNoFilename = errors.New("form filename is empty")
 
 	fieldNameRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
@@ -45,7 +45,7 @@ var (
 	ifBlock     = regexp.MustCompile(`(?s)\{\{#if (\w+)\}\}(.*?)\{\{/if\}\}`)
 )
 
-// Field is one input of a form skill.
+// Field is one input of a form automation.
 type Field struct {
 	Name     string    `yaml:"name"`
 	Label    string    `yaml:"label"`
@@ -66,7 +66,7 @@ func (f Field) Title() string {
 	return f.Name
 }
 
-// FormSpec is the input form of a ModeForm skill and where its note goes.
+// FormSpec is the input form of a ModeForm automation and where its note goes.
 type FormSpec struct {
 	Fields []Field
 	// Dest is a folder relative to the notebook root; empty means the folder
@@ -138,7 +138,7 @@ func (f *FormSpec) validateAfter() error {
 	return nil
 }
 
-// CleanDest turns a skill's dest into a notebook-relative folder. A leading or
+// CleanDest turns an automation's dest into a notebook-relative folder. A leading or
 // trailing "/" is ignored, so "/areas/hr/" and "areas/hr" are the same; ".."
 // and NUL are rejected. An empty dest returns "".
 func CleanDest(dest string) (string, error) {

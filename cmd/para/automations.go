@@ -13,45 +13,45 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/tkilb/para/internal/attach"
+	"github.com/tkilb/para/internal/automations"
 	"github.com/tkilb/para/internal/digest"
 	"github.com/tkilb/para/internal/editor"
 	"github.com/tkilb/para/internal/loader"
-	"github.com/tkilb/para/internal/skills"
 	"github.com/tkilb/para/internal/store"
 	"github.com/tkilb/para/internal/textsafe"
+	automationsui "github.com/tkilb/para/internal/ui/automations"
 	"github.com/tkilb/para/internal/ui/para"
 	"github.com/tkilb/para/internal/ui/picker"
 	"github.com/tkilb/para/internal/ui/popup"
-	skillsui "github.com/tkilb/para/internal/ui/skills"
 )
 
 const (
-	skillsPickerTitle = "Automations"
+	automationsPickerTitle = "Automations"
 )
 
-type skillNoteDoneMsg struct {
+type automationNoteDoneMsg struct {
 	store  store.Store
-	result skills.NoteResult
+	result automations.NoteResult
 	err    error
 }
 
-type skillInteractiveDoneMsg struct {
+type automationInteractiveDoneMsg struct {
 	err error
 }
 
-type skillEditDoneMsg struct {
+type automationEditDoneMsg struct {
 	path string
 	err  error
 }
 
-// summonSkills opens a fuzzy picker to select a skill to execute.
-func (m model) summonSkills() (model, tea.Cmd) {
-	loaded, err := skills.List(m.notebookPath())
+// summonAutomations opens a fuzzy picker to select an automation to execute.
+func (m model) summonAutomations() (model, tea.Cmd) {
+	loaded, err := automations.List(m.notebookPath())
 	if err != nil {
 		return m.notify(popup.Warning, capitalize(fmt.Sprintf("could not list automations: %s.", err))), nil
 	}
 	if len(loaded) == 0 {
-		return m.notify(popup.Info, "No automations in .skills/ (focus [1] and press a to add one)."), nil
+		return m.notify(popup.Info, "No automations in .automations/ (focus [1] and press a to add one)."), nil
 	}
 
 	items := make([]picker.Item, len(loaded))
@@ -67,44 +67,44 @@ func (m model) summonSkills() (model, tea.Cmd) {
 		}
 	}
 
-	p, cmd := picker.New(skillsPickerTitle, items)
-	m.picker, m.pickerOp = &p, pickSkill
+	p, cmd := picker.New(automationsPickerTitle, items)
+	m.picker, m.pickerOp = &p, pickAutomation
 	return m, cmd
 }
 
-// onSkillChosen handles selecting a skill (by filename) from the picker.
-func (m model) onSkillChosen(filename string) (model, tea.Cmd) {
-	s, err := skills.Load(m.notebookPath(), filename)
-	if errors.Is(err, skills.ErrEmptyBody) {
+// onAutomationChosen handles selecting an automation (by filename) from the picker.
+func (m model) onAutomationChosen(filename string) (model, tea.Cmd) {
+	s, err := automations.Load(m.notebookPath(), filename)
+	if errors.Is(err, automations.ErrEmptyBody) {
 		return m.notify(popup.Warning, "That automation has no instructions yet. Focus [1] and press e to edit it."), nil
 	}
 	if err != nil {
 		return m.notify(popup.Error, capitalize(fmt.Sprintf("could not load automation: %s.", err))), nil
 	}
-	return m.executeSkill(s)
+	return m.executeAutomation(s)
 }
 
-// executeSkill dispatches the skill according to its mode.
-func (m model) executeSkill(s skills.Skill) (model, tea.Cmd) {
+// executeAutomation dispatches the automation according to its mode.
+func (m model) executeAutomation(s automations.Automation) (model, tea.Cmd) {
 	if strings.TrimSpace(s.Body) == "" {
 		return m.notify(popup.Warning, "That automation has no instructions yet. Press e to edit it."), nil
 	}
 	switch s.Mode {
-	case skills.ModeImport:
-		return m.openImportPromptForSkill(s)
-	case skills.ModeInteractive:
-		return m.runInteractiveSkill(s)
-	case skills.ModeForm:
-		return m.openSkillForm(s)
-	case skills.ModeNote:
-		return m.runNoteSkill(s)
+	case automations.ModeImport:
+		return m.openImportPromptForAutomation(s)
+	case automations.ModeInteractive:
+		return m.runInteractiveAutomation(s)
+	case automations.ModeForm:
+		return m.openAutomationForm(s)
+	case automations.ModeNote:
+		return m.runNoteAutomation(s)
 	default:
-		return m.runNoteSkill(s)
+		return m.runNoteAutomation(s)
 	}
 }
 
-// runInteractiveSkill launches the skills agent interactively with prompt & note pre-fed.
-func (m model) runInteractiveSkill(s skills.Skill) (model, tea.Cmd) {
+// runInteractiveAutomation launches the automations agent interactively with prompt & note pre-fed.
+func (m model) runInteractiveAutomation(s automations.Automation) (model, tea.Cmd) {
 	if m.agentErr != nil {
 		return m.notify(popup.Warning, capitalize(m.agentErr.Error())+"."), nil
 	}
@@ -119,20 +119,20 @@ func (m model) runInteractiveSkill(s skills.Skill) (model, tea.Cmd) {
 		}
 	}
 
-	prompt := skills.BuildInteractivePrompt(s, noteRel, noteContent)
+	prompt := automations.BuildInteractivePrompt(s, noteRel, noteContent)
 	cmd := m.agent.InteractiveCmd(m.notebookPath(), prompt)
 
 	m = m.saveOrWarn()
 	return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
-		return skillInteractiveDoneMsg{err: err}
+		return automationInteractiveDoneMsg{err: err}
 	})
 }
 
-// finishSkillInteractive handles terminal handover return.
-func (m model) finishSkillInteractive(msg skillInteractiveDoneMsg) (model, tea.Cmd) {
+// finishAutomationInteractive handles terminal handover return.
+func (m model) finishAutomationInteractive(msg automationInteractiveDoneMsg) (model, tea.Cmd) {
 	m.para = m.para.Reload()
 	m = m.refreshLinks()
-	m.skills = m.skills.Reload()
+	m.automations = m.automations.Reload()
 	m.focus = panelPARA
 	if msg.err != nil {
 		m = m.notify(popup.Error, fmt.Sprintf("Agent interactive session exited with error: %s.", msg.err))
@@ -141,8 +141,8 @@ func (m model) finishSkillInteractive(msg skillInteractiveDoneMsg) (model, tea.C
 	return m, tea.Batch(tea.ClearScreen, syncCmd)
 }
 
-// runNoteSkill executes the skill non-interactively and saves a timestamped note.
-func (m model) runNoteSkill(s skills.Skill) (model, tea.Cmd) {
+// runNoteAutomation executes the automation non-interactively and saves a timestamped note.
+func (m model) runNoteAutomation(s automations.Automation) (model, tea.Cmd) {
 	if m.agentErr != nil {
 		return m.notify(popup.Warning, capitalize(m.agentErr.Error())+"."), nil
 	}
@@ -161,8 +161,8 @@ func (m model) runNoteSkill(s skills.Skill) (model, tea.Cmd) {
 		return m.notify(popup.Error, fmt.Sprintf("Could not read note: %s.", err)), nil
 	}
 
-	m.skillRunning++
-	m.skillLabel = fmt.Sprintf("Running %s…", s.Name)
+	m.automationRunning++
+	m.automationLabel = fmt.Sprintf("Running %s…", s.Name)
 
 	st := m.store
 	nbRoot := m.notebookPath()
@@ -172,15 +172,15 @@ func (m model) runNoteSkill(s skills.Skill) (model, tea.Cmd) {
 
 	return m, func() tea.Msg {
 		res, err := runner.RunNoteInStore(context.Background(), st, nbRoot, relPath, content, s, time.Now())
-		return skillNoteDoneMsg{store: st, result: res, err: err}
+		return automationNoteDoneMsg{store: st, result: res, err: err}
 	}
 }
 
-// finishSkillNote handles completion of non-interactive skill execution.
-func (m model) finishSkillNote(msg skillNoteDoneMsg) (model, tea.Cmd) {
-	m.skillRunning = max(m.skillRunning-1, 0)
-	if m.skillRunning == 0 {
-		m.skillLabel = ""
+// finishAutomationNote handles completion of non-interactive automation execution.
+func (m model) finishAutomationNote(msg automationNoteDoneMsg) (model, tea.Cmd) {
+	m.automationRunning = max(m.automationRunning-1, 0)
+	if m.automationRunning == 0 {
+		m.automationLabel = ""
 	}
 
 	if msg.result.Action.Undo != nil {
@@ -203,8 +203,8 @@ func (m model) finishSkillNote(msg skillNoteDoneMsg) (model, tea.Cmd) {
 	return m.notify(popup.Info, fmt.Sprintf("Created note %s.", filepath.Base(msg.result.Rel))), nil
 }
 
-// openImportPromptForSkill prompts for input source to import using a custom skill prompt.
-func (m model) openImportPromptForSkill(s skills.Skill) (model, tea.Cmd) {
+// openImportPromptForAutomation prompts for input source to import using a custom automation prompt.
+func (m model) openImportPromptForAutomation(s automations.Automation) (model, tea.Cmd) {
 	if m.importing > 0 {
 		return m.notify(popup.Info, "An import is already running."), nil
 	}
@@ -223,14 +223,14 @@ func (m model) openImportPromptForSkill(s skills.Skill) (model, tea.Cmd) {
 	}
 	in.complete = func(text string) (string, []string) { return loader.Complete(text, inbox) }
 	in.accept = func(m model, text string) (model, tea.Cmd) {
-		return m.startImportWithSkillPrompt(text, inbox, s.Body, s.Name)
+		return m.startImportWithAutomationPrompt(text, inbox, s.Body, s.Name)
 	}
 	in.refresh()
 	m.input = in
 	return m, cmd
 }
 
-func (m model) startImportWithSkillPrompt(text, inbox, customPrompt, skillName string) (model, tea.Cmd) {
+func (m model) startImportWithAutomationPrompt(text, inbox, customPrompt, automationName string) (model, tea.Cmd) {
 	if m.importing > 0 {
 		return m.notify(popup.Info, "An import is already running."), nil
 	}
@@ -251,7 +251,7 @@ func (m model) startImportWithSkillPrompt(text, inbox, customPrompt, skillName s
 		}
 		return loader.ReadFile(loader.ResolveFile(in.Value, inbox))
 	}
-	return m.runImportWithCustomPrompt("Importing ("+skillName+")…", customPrompt, func(ctx context.Context, dg digest.Digester, st store.Store, kind store.Kind) (digest.Result, error, bool) {
+	return m.runImportWithCustomPrompt("Importing ("+automationName+")…", customPrompt, func(ctx context.Context, dg digest.Digester, st store.Store, kind store.Kind) (digest.Result, error, bool) {
 		src, err := load(ctx)
 		if err != nil {
 			return digest.Result{}, err, true
@@ -261,14 +261,14 @@ func (m model) startImportWithSkillPrompt(text, inbox, customPrompt, skillName s
 	})
 }
 
-// skillsKey handles keys when the [1] Skills panel is focused.
-func (m model) skillsKey(msg tea.KeyMsg) (model, tea.Cmd) {
-	var eff skillsui.Effect
-	m.skills, eff = m.skills.Update(msg)
-	return m.applySkillsEffect(eff)
+// automationsKey handles keys when the [1] Automations panel is focused.
+func (m model) automationsKey(msg tea.KeyMsg) (model, tea.Cmd) {
+	var eff automationsui.Effect
+	m.automations, eff = m.automations.Update(msg)
+	return m.applyAutomationsEffect(eff)
 }
 
-func (m model) applySkillsEffect(eff skillsui.Effect) (model, tea.Cmd) {
+func (m model) applyAutomationsEffect(eff automationsui.Effect) (model, tea.Cmd) {
 	if eff.Action != nil {
 		m.history.Push(*eff.Action)
 		m.syncDirty = true
@@ -294,26 +294,26 @@ func (m model) applySkillsEffect(eff skillsui.Effect) (model, tea.Cmd) {
 		}
 	}
 	if eff.Execute != nil {
-		return m.executeSkill(*eff.Execute)
+		return m.executeAutomation(*eff.Execute)
 	}
 	if eff.EditPath != "" {
-		return m.openSkillEditor(eff.EditPath)
+		return m.openAutomationEditor(eff.EditPath)
 	}
 	if eff.Prompt != nil {
-		return m.openSkillsInput(eff.Prompt)
+		return m.openAutomationsInput(eff.Prompt)
 	}
 	if eff.Confirm != nil {
 		op := eff.Confirm.Op
 		m = m.askDanger(eff.Confirm.Prompt, eff.Confirm.Danger, func(m model) (model, tea.Cmd) {
-			var nextEff skillsui.Effect
-			m.skills, nextEff = m.skills.ApplyConfirm(op)
-			return m.applySkillsEffect(nextEff)
+			var nextEff automationsui.Effect
+			m.automations, nextEff = m.automations.ApplyConfirm(op)
+			return m.applyAutomationsEffect(nextEff)
 		})
 	}
 	return m, nil
 }
 
-func (m model) openSkillsInput(p *skillsui.Prompt) (model, tea.Cmd) {
+func (m model) openAutomationsInput(p *automationsui.Prompt) (model, tea.Cmd) {
 	in, cmd := m.openInput(&para.Prompt{
 		Title:       p.Title,
 		Label:       p.Label,
@@ -324,34 +324,34 @@ func (m model) openSkillsInput(p *skillsui.Prompt) (model, tea.Cmd) {
 	op := p.Op
 	cancelOp := p.CancelOp
 	in.accept = func(m model, text string) (model, tea.Cmd) {
-		var eff skillsui.Effect
-		m.skills, eff = m.skills.ApplyInput(op, text)
-		return m.applySkillsEffect(eff)
+		var eff automationsui.Effect
+		m.automations, eff = m.automations.ApplyInput(op, text)
+		return m.applyAutomationsEffect(eff)
 	}
 	if cancelOp != 0 {
 		in.cancel = func(m model) (model, tea.Cmd) {
-			var eff skillsui.Effect
-			m.skills, eff = m.skills.ApplyInput(cancelOp, "")
-			return m.applySkillsEffect(eff)
+			var eff automationsui.Effect
+			m.automations, eff = m.automations.ApplyInput(cancelOp, "")
+			return m.applyAutomationsEffect(eff)
 		}
 	}
 	m.input = in
 	return m, cmd
 }
 
-func (m model) openSkillEditor(path string) (model, tea.Cmd) {
+func (m model) openAutomationEditor(path string) (model, tea.Cmd) {
 	cmd, err := editor.Command(path, os.Environ())
 	if err != nil {
 		return m.notify(popup.Error, fmt.Sprintf("Could not open editor: %s.", err)), nil
 	}
 	m = m.saveOrWarn()
 	return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
-		return skillEditDoneMsg{path: path, err: err}
+		return automationEditDoneMsg{path: path, err: err}
 	})
 }
 
-func (m model) finishSkillEdit(msg skillEditDoneMsg) (model, tea.Cmd) {
-	m.skills = m.skills.Reload()
+func (m model) finishAutomationEdit(msg automationEditDoneMsg) (model, tea.Cmd) {
+	m.automations = m.automations.Reload()
 	m.syncDirty = true
 	if msg.err != nil {
 		m = m.notify(popup.Error, fmt.Sprintf("Editor exited with error: %s.", msg.err))

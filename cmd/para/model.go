@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tkilb/para/internal/attach"
+	"github.com/tkilb/para/internal/automations"
 	"github.com/tkilb/para/internal/browser"
 	"github.com/tkilb/para/internal/clip"
 	"github.com/tkilb/para/internal/config"
@@ -19,8 +20,9 @@ import (
 	"github.com/tkilb/para/internal/glossary"
 	"github.com/tkilb/para/internal/imgpreview"
 	"github.com/tkilb/para/internal/links"
-	"github.com/tkilb/para/internal/skills"
 	"github.com/tkilb/para/internal/store"
+	"github.com/tkilb/para/internal/ui/automationform"
+	automationsui "github.com/tkilb/para/internal/ui/automations"
 	"github.com/tkilb/para/internal/ui/clipform"
 	"github.com/tkilb/para/internal/ui/content"
 	"github.com/tkilb/para/internal/ui/grep"
@@ -33,8 +35,6 @@ import (
 	"github.com/tkilb/para/internal/ui/picker"
 	"github.com/tkilb/para/internal/ui/popup"
 	"github.com/tkilb/para/internal/ui/related"
-	"github.com/tkilb/para/internal/ui/skillform"
-	skillsui "github.com/tkilb/para/internal/ui/skills"
 	"github.com/tkilb/para/internal/ui/statusbar"
 	"github.com/tkilb/para/internal/ui/title"
 	"github.com/tkilb/para/internal/undo"
@@ -127,7 +127,7 @@ var paraBindings = []statusbar.Binding{
 	{Key: "enter", Label: "open"},
 }
 
-var skillsBindings = []statusbar.Binding{
+var automationsBindings = []statusbar.Binding{
 	{Key: "↑/↓", Label: "move"},
 	{Key: "enter", Label: "execute"},
 	{Key: "space", Label: "select"},
@@ -180,19 +180,19 @@ type model struct {
 	bundle    []string
 	bundleTab int
 
-	store   store.Store
-	focus   panelID
-	para    para.Model
-	content content.Model
-	info    info.Model
-	related related.Model
-	skills  skillsui.Model
-	// agent runs note, import and interactive skills; agentErr says why it is
+	store       store.Store
+	focus       panelID
+	para        para.Model
+	content     content.Model
+	info        info.Model
+	related     related.Model
+	automations automationsui.Model
+	// agent runs note, import and interactive automations; agentErr says why it is
 	// not available, such as a command that is not on the PATH.
-	agent        skills.Runner
-	agentErr     error
-	skillRunning int
-	skillLabel   string
+	agent             automations.Runner
+	agentErr          error
+	automationRunning int
+	automationLabel   string
 	// markArmed is set by a first m in PARA: a second m, as the very next
 	// key, marks the note; any other key clears it.
 	markArmed bool
@@ -270,9 +270,9 @@ type model struct {
 	// form is the open quick-capture form; formSave handles its texts.
 	form     *noteform.Model
 	formSave func(model, noteform.Values) (model, tea.Cmd)
-	// skillForm is the open pop-up of a form skill; skillFormSave handles it.
-	skillForm     *skillform.Model
-	skillFormSave func(model, map[string]string) (model, tea.Cmd)
+	// automationForm is the open pop-up of a form automation; automationFormSave handles it.
+	automationForm     *automationform.Model
+	automationFormSave func(model, map[string]string) (model, tea.Cmd)
 	// question is a yes/no question owned by the root model, with what to do
 	// on yes (the para panel's own questions use pending instead).
 	question *question
@@ -306,7 +306,7 @@ func initialModel(s store.Store) model {
 	return model{
 		imageClip: attach.NewClipboard(), imageProto: imgpreview.Detect(os.Getenv),
 		store: s, focus: panelPARA, para: para.New(s),
-		content: content.New(), info: info.New(), related: related.New(), title: title.New(), skills: skillsui.New(), history: &undo.Stack{}, purged: map[string]bool{},
+		content: content.New(), info: info.New(), related: related.New(), title: title.New(), automations: automationsui.New(), history: &undo.Stack{}, purged: map[string]bool{},
 		syncGate: gitsync.NewGate(syncDebounce), helpSearch: helppopup.NoSearch, sources: config.DefaultSources, writeClipboard: clipboard.WriteAll, fetcher: clip.NewFetcher(), openURL: browser.Open, openFile: browser.OpenFile,
 	}
 }
@@ -455,8 +455,8 @@ func (m model) resizePanels() model {
 	if !g.shows(m.focus) {
 		m.focus = panelPARA
 	}
-	_, skillsRows := panel.InnerSize(g.leftWidth, g.blankHeight)
-	m.skills = m.skills.Resize(skillsRows)
+	_, automationsRows := panel.InnerSize(g.leftWidth, g.blankHeight)
+	m.automations = m.automations.Resize(automationsRows)
 	_, rows := panel.InnerSize(g.leftWidth, g.paraHeight)
 	m.para = m.para.Resize(rows)
 	bw, bh := panel.InnerSize(g.rightWidth, g.contentHeight)
@@ -474,9 +474,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			f := m.form.Resize(m.width, m.height)
 			m.form = &f
 		}
-		if m.skillForm != nil {
-			f := m.skillForm.Resize(m.width, m.height)
-			m.skillForm = &f
+		if m.automationForm != nil {
+			f := m.automationForm.Resize(m.width, m.height)
+			m.automationForm = &f
 		}
 		if m.clipForm != nil {
 			f := m.clipForm.Resize(m.width, m.height)
@@ -488,7 +488,7 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// A pending question was worded for the rows on screen, so it waits.
 		if m.pending == nil {
 			m.para = m.para.Reload()
-			m.skills = m.skills.Reload()
+			m.automations = m.automations.Reload()
 			m = m.refreshLinks()
 		}
 		return m, nil
@@ -513,12 +513,12 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.finishScratch(msg), tea.ClearScreen
 	case lazygitDoneMsg:
 		return m.finishLazygit(msg)
-	case skillNoteDoneMsg:
-		return m.finishSkillNote(msg)
-	case skillInteractiveDoneMsg:
-		return m.finishSkillInteractive(msg)
-	case skillEditDoneMsg:
-		return m.finishSkillEdit(msg)
+	case automationNoteDoneMsg:
+		return m.finishAutomationNote(msg)
+	case automationInteractiveDoneMsg:
+		return m.finishAutomationInteractive(msg)
+	case automationEditDoneMsg:
+		return m.finishAutomationEdit(msg)
 	case tea.ResumeMsg:
 		// Returning from ctrl+z: repaint everything on the alternate screen.
 		return m, tea.ClearScreen
@@ -548,9 +548,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.form = &f
 			return m, cmd
 		}
-		if m.skillForm != nil {
-			f, cmd := m.skillForm.Blink(msg)
-			m.skillForm = &f
+		if m.automationForm != nil {
+			f, cmd := m.automationForm.Blink(msg)
+			m.automationForm = &f
 			return m, cmd
 		}
 		if m.clipForm != nil {
@@ -576,10 +576,10 @@ func (m model) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case m.showingHelp:
 			return m.updateHelp(msg), nil
-		case m.question != nil && (m.form != nil || m.skillForm != nil):
+		case m.question != nil && (m.form != nil || m.automationForm != nil):
 			return m.answerQuestion(key)
-		case m.skillForm != nil:
-			return m.skillFormKey(msg)
+		case m.automationForm != nil:
+			return m.automationFormKey(msg)
 		case m.form != nil:
 			return m.formKey(msg)
 		case m.clipForm != nil:
@@ -644,7 +644,7 @@ func (m model) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+t":
 		m, cmd = m.startAppendTemplate()
 	case "ctrl+s":
-		m, cmd = m.summonSkills()
+		m, cmd = m.summonAutomations()
 	case "ctrl+y":
 		m, cmd = m.openGlossary(glossary.Entry{})
 	case "b":
@@ -660,7 +660,7 @@ func (m model) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+l":
 		m.para = m.para.Reload()
 		m = m.refreshLinks()
-		m.skills = m.skills.Reload()
+		m.automations = m.automations.Reload()
 		var syncCmd tea.Cmd
 		m, syncCmd = m.forceSync()
 		cmd = tea.Batch(tea.ClearScreen, syncCmd)
@@ -693,7 +693,7 @@ func (m model) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.focus = panelPARA
 			}
 		case panelBlank:
-			m, cmd = m.skillsKey(msg)
+			m, cmd = m.automationsKey(msg)
 		case panelInfo, panelRelated:
 			m.focus = panelPARA
 		case panelPARA:
@@ -701,7 +701,7 @@ func (m model) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "enter", "right":
 		if m.focus == panelBlank {
-			m, cmd = m.skillsKey(msg)
+			m, cmd = m.automationsKey(msg)
 			break
 		}
 		if m.focus == panelRelated {
@@ -754,7 +754,7 @@ func (m model) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		switch m.focus {
 		case panelBlank:
-			m, cmd = m.skillsKey(msg)
+			m, cmd = m.automationsKey(msg)
 		case panelPARA:
 			m, cmd = m.paraKey(msg)
 		case panelRelated:
@@ -779,7 +779,7 @@ func (m model) bindings() []statusbar.Binding {
 	var local []statusbar.Binding
 	switch m.focus {
 	case panelBlank:
-		local = skillsBindings
+		local = automationsBindings
 	case panelPARA:
 		local = paraBindings
 	case panelRelated:
@@ -803,7 +803,7 @@ func (m model) View() string {
 	render := func(id panelID, w, h int) string {
 		switch id {
 		case panelBlank:
-			return m.skills.View(w, h, m.focus == id)
+			return m.automations.View(w, h, m.focus == id)
 		case panelPARA:
 			return m.para.View(w, h, m.focus == id)
 		case panelRelated:
@@ -851,12 +851,12 @@ func (m model) View() string {
 	return m.overlayModals(view)
 }
 
-// withSkillsAgent sets the AI command that runs skills. A command that is not
-// on the PATH is not an error here: it is reported when a skill needs it.
-func (m model) withSkillsAgent(cfg config.SkillsAgent) model {
-	m.agent, m.agentErr = skills.NewRunner(cfg)
+// withAutomationsAgent sets the AI command that runs automations. A command that is not
+// on the PATH is not an error here: it is reported when an automation needs it.
+func (m model) withAutomationsAgent(cfg config.AutomationsAgent) model {
+	m.agent, m.agentErr = automations.NewRunner(cfg)
 	if m.agentErr != nil {
-		m.agent = skills.Runner{Name: ""}
+		m.agent = automations.Runner{Name: ""}
 	}
 	return m
 }

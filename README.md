@@ -42,7 +42,7 @@ ui:
   mouse: true       # optional, default true
 digest:             # optional: the agentic import (see Importing with an agent)
   enabled: true     # off by default
-skills:             # optional: the AI command that runs automations (see Automations)
+automations:             # optional: the AI command that runs automations (see Automations)
   agent:
     command: claude # any command-line AI tool; default claude
 sources:            # optional: the sources the Add Note form offers
@@ -90,13 +90,13 @@ Where para keeps its own state (your position in each notebook and the last note
 .para/
 ```
 
-para never edits files other than your notes, `.para-marks`, and notebook automations in `.skills/`, so it does not add that line for you. Obsidian already hides folders that start with a dot. The other files para keeps in a notebook are `.para-marks` (your marks, one note uid per line), described under `m` `m`, and `.skills/` (notebook skills and prompts, described under Skills). Unlike `.para/`, `.skills/` is tracked by git and travels with the notebook. Positions live outside the notebook.
+para never edits files other than your notes, `.para-marks`, and notebook automations in `.automations/`, so it does not add that line for you. Obsidian already hides folders that start with a dot. The other files para keeps in a notebook are `.para-marks` (your marks, one note uid per line), described under `m` `m`, and `.automations/` (notebook automations and prompts, described under Automations). Unlike `.para/`, `.automations/` is tracked by git and travels with the notebook. Positions live outside the notebook.
 
 ## The screen
 
 | Key | Panel | What it shows |
 | --- | --- | --- |
-| `1` | **Automations** | Notebook automations (prompts and forms), stored as markdown files in the notebook's `.skills/` folder and configured under `skills:` in the config file: compact at 1 line when unfocused; expands to 7-10 rows with nvim-like scrolloff when focused. |
+| `1` | **Automations** | Notebook automations (prompts and forms), stored as markdown files in the notebook's `.automations/` folder and configured under `automations:` in the config file: compact at 1 line when unfocused; expands to 7-10 rows with nvim-like scrolloff when focused. |
 | `2` | **PARA** | Five tabs (Inbox, Projects, Areas, Resources, Archives), each a folder browser. Only the selected tab is spelled out. Inside a folder, the first row is its path, with a dividing line under it. |
 | `3` | **Related** | What the selected note references and what references it, from its `related` property. |
 | `0` | **Content** | The selected note's text, with a cursor line. |
@@ -176,10 +176,10 @@ PTO {{type}} from {{start}}.
 
 `{{field}}` is replaced by the answer, and `{{#if field}}text{{/if}}` keeps its text only when the answer is not blank. Any other `{{word}}` stays as written. A date field may set `after: start` (another date field's name) so that, when both are filled, it cannot be earlier than that field. A `textarea` field is a taller box where enter starts a new line (`ctrl+s` saves). On a date field, `ctrl+d` opens a calendar (arrows move the day, `[` and `]` the month, `t` is today, enter picks, esc closes); it does nothing on other fields. A taken file name gets a number (`PTO 2026-12-24 2.md`), `u` undoes the new note, and the note has no kind.
 
-**The automation agent.** Note automations (`mode: note`), import automations (`mode: import`) and interactive automations (`mode: interactive`) run the command in `skills.agent`. Para holds no tool-specific flags except the default for `claude`, which is `-p --tools "" --disable-slash-commands` with the prompt on stdin. For any other command, list the arguments yourself:
+**The automation agent.** Note automations (`mode: note`), import automations (`mode: import`) and interactive automations (`mode: interactive`) run the command in `automations.agent`. Para holds no tool-specific flags except the default for `claude`, which is `-p --tools "" --disable-slash-commands` with the prompt on stdin. For any other command, list the arguments yourself:
 
 ```yaml
-skills:
+automations:
   agent:
     command: mytool                 # a name on the PATH or a path
     args: [--print, --no-tools]     # required for a command other than claude: make it answer once and exit

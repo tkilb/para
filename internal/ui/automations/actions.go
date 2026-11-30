@@ -1,4 +1,4 @@
-package skillsui
+package automationsui
 
 import (
 	"errors"
@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/tkilb/para/internal/skills"
+	"github.com/tkilb/para/internal/automations"
 )
 
 func (m Model) setClip(mode clipMode) (Model, Effect) {
@@ -42,7 +42,7 @@ func (m Model) paste(overwrite, confirmed bool) (Model, Effect) {
 	}
 	sameNotebook := m.clip.srcRoot == m.notebookRoot
 	cut := m.clip.mode == clipCut
-	plan, err := skills.PlanPaste(m.clip.srcStore, m.store, sameNotebook, m.clip.filenames, cut)
+	plan, err := automations.PlanPaste(m.clip.srcStore, m.store, sameNotebook, m.clip.filenames, cut)
 	if err != nil {
 		return m, Effect{Err: fmt.Errorf("paste: %w", err)}
 	}
@@ -52,7 +52,7 @@ func (m Model) paste(overwrite, confirmed bool) (Model, Effect) {
 		}
 		if !confirmed {
 			return m, Effect{Confirm: &Confirm{
-				Prompt: fmt.Sprintf("Overwrite %s? Replaced automations go to the trash.", countSkills(plan.Collisions)),
+				Prompt: fmt.Sprintf("Overwrite %s? Replaced automations go to the trash.", countAutomations(plan.Collisions)),
 				Op:     OpOverwritePaste,
 			}}
 		}
@@ -60,11 +60,11 @@ func (m Model) paste(overwrite, confirmed bool) (Model, Effect) {
 	if len(plan.Items) == 0 {
 		m.clip = clipState{}
 		if plan.Skipped > 0 {
-			return m, Effect{Info: "Already in this notebook's .skills/."}
+			return m, Effect{Info: "Already in this notebook's .automations/."}
 		}
 		return m, Effect{Info: "Nothing was pasted."}
 	}
-	act, firstDst, err := skills.ExecutePaste(m.clip.srcStore, m.store, plan, cut)
+	act, firstDst, err := automations.ExecutePaste(m.clip.srcStore, m.store, plan, cut)
 	if err != nil {
 		return m, Effect{Err: fmt.Errorf("paste failed: %w", err)}
 	}
@@ -85,7 +85,7 @@ func (m Model) askDelete(op ConfirmOp) (Model, Effect) {
 	}
 	what := targets[0].Name
 	if len(targets) > 1 {
-		what = countSkills(len(targets))
+		what = countAutomations(len(targets))
 	}
 	prompt := fmt.Sprintf("%s %s?", verb, what)
 	if op == OpDelete {
@@ -107,7 +107,7 @@ func (m Model) askRename() (Model, Effect) {
 	}}
 }
 
-// ApplyConfirm executes an accepted confirmation for the skills panel.
+// ApplyConfirm executes an accepted confirmation for the automations panel.
 func (m Model) ApplyConfirm(op ConfirmOp) (Model, Effect) {
 	m, eff := m.applyConfirm(op)
 	return m.syncScroll(), eff
@@ -122,7 +122,7 @@ func (m Model) applyConfirm(op ConfirmOp) (Model, Effect) {
 		if len(targets) == 0 {
 			return m, Effect{}
 		}
-		act, err := skills.TrashInStore(m.store, targetFilenames(targets))
+		act, err := automations.TrashInStore(m.store, targetFilenames(targets))
 		if err != nil {
 			return m.Reload(), Effect{Err: fmt.Errorf("trash failed: %w", err)}
 		}
@@ -134,7 +134,7 @@ func (m Model) applyConfirm(op ConfirmOp) (Model, Effect) {
 		if len(targets) == 0 {
 			return m, Effect{}
 		}
-		if err := skills.DeleteInStore(m.store, targetFilenames(targets)); err != nil {
+		if err := automations.DeleteInStore(m.store, targetFilenames(targets)); err != nil {
 			return m.Reload(), Effect{Err: err}
 		}
 		m.selected = nil
@@ -144,7 +144,7 @@ func (m Model) applyConfirm(op ConfirmOp) (Model, Effect) {
 	return m, Effect{}
 }
 
-// ApplyInput executes a text prompt submitted for the skills panel.
+// ApplyInput executes a text prompt submitted for the automations panel.
 func (m Model) ApplyInput(op InputOp, text string) (Model, Effect) {
 	m, eff := m.applyInput(op, text)
 	return m.syncScroll(), eff
@@ -156,21 +156,21 @@ func (m Model) applyInput(op InputOp, text string) (Model, Effect) {
 		if strings.TrimSpace(text) == "" {
 			return m, Effect{}
 		}
-		fn, act, err := skills.CreateInStore(m.store, text, skills.ModeNote)
+		fn, act, err := automations.CreateInStore(m.store, text, automations.ModeNote)
 		if err != nil {
 			return m, Effect{Err: fmt.Errorf("create automation failed: %w", err)}
 		}
 		m.keep = fn
 		m = m.Reload()
-		editPath := filepath.Join(skills.Dir(m.notebookRoot), fn)
+		editPath := filepath.Join(automations.Dir(m.notebookRoot), fn)
 		return m, Effect{Action: &act, EditPath: editPath}
 	case OpRename:
 		s, ok := m.Selected()
 		if !ok {
 			return m, Effect{}
 		}
-		newFn, act, err := skills.RenameInStore(m.store, s.Filename, text)
-		if errors.Is(err, skills.ErrUnchangedName) {
+		newFn, act, err := automations.RenameInStore(m.store, s.Filename, text)
+		if errors.Is(err, automations.ErrUnchangedName) {
 			return m, Effect{Info: "The name is unchanged."}
 		}
 		if err != nil {

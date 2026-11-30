@@ -11,10 +11,10 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/tkilb/para/internal/attach"
+	"github.com/tkilb/para/internal/automations"
 	"github.com/tkilb/para/internal/config"
 	"github.com/tkilb/para/internal/digest"
 	"github.com/tkilb/para/internal/loader"
-	"github.com/tkilb/para/internal/skills"
 	"github.com/tkilb/para/internal/store"
 	"github.com/tkilb/para/internal/ui/para"
 	"github.com/tkilb/para/internal/ui/popup"
@@ -183,27 +183,27 @@ func (m model) runImportWithPrompt(label string, rerun bool, customPrompt string
 // pass over the source and the merge prompt to combine the parts of a large
 // one. A prompt is the one built into para unless the config names a file.
 func newDigester(cfg config.Digest, sources []string) (digest.Digester, error) {
-	return newDigesterWithPrompt(cfg, sources, "", skills.Runner{}, nil)
+	return newDigesterWithPrompt(cfg, sources, "", automations.Runner{}, nil)
 }
 
-func newDigesterWithPrompt(cfg config.Digest, sources []string, customPrompt string, agent skills.Runner, agentErr error) (digest.Digester, error) {
+func newDigesterWithPrompt(cfg config.Digest, sources []string, customPrompt string, agent automations.Runner, agentErr error) (digest.Digester, error) {
 	prompt, err := digest.ResolvePrompt(cfg.Prompt, digest.DefaultPrompt)
 	if err != nil {
 		return nil, fmt.Errorf("the import prompt: %w", err)
 	}
 	if strings.TrimSpace(customPrompt) != "" {
-		prompt = skills.BuildImportPrompt(prompt, customPrompt)
+		prompt = automations.BuildImportPrompt(prompt, customPrompt)
 	}
 	mergePrompt, err := digest.ResolvePrompt(cfg.MergePrompt, digest.DefaultMergePrompt)
 	if err != nil {
 		return nil, fmt.Errorf("the merge prompt: %w", err)
 	}
 	if strings.TrimSpace(customPrompt) != "" {
-		// An import skill runs through the skills agent, whatever tool it is.
+		// An import automation runs through the automations agent, whatever tool it is.
 		if agentErr != nil {
 			return nil, agentErr
 		}
-		part := skills.AgentDigester{Runner: agent, Prompt: prompt, Sources: sources}
+		part := automations.AgentDigester{Runner: agent, Prompt: prompt, Sources: sources}
 		merge := part
 		merge.Prompt = mergePrompt
 		return digest.Chunked{Part: part, Merge: merge}, nil

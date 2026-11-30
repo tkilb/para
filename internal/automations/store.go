@@ -1,4 +1,4 @@
-package skills
+package automations
 
 import (
 	"errors"
@@ -14,10 +14,10 @@ import (
 )
 
 const (
-	// DirName is the hidden folder where skills are stored in a notebook.
-	DirName = ".skills"
+	// DirName is the hidden folder where automations are stored in a notebook.
+	DirName = ".automations"
 	ext     = ".md"
-	maxSize = 1 << 20 // 1 MB limit per skill file
+	maxSize = 1 << 20 // 1 MB limit per automation file
 )
 
 var (
@@ -26,7 +26,7 @@ var (
 	ErrNotRegular = errors.New("automation file is not a regular file")
 )
 
-// CleanName validates a user-supplied skill name or filename. It rejects empty
+// CleanName validates a user-supplied automation name or filename. It rejects empty
 // names, directories (trailing or embedded "/"), ".", "..", and NUL bytes, and
 // returns the canonical ".md" filename and its stem.
 func CleanName(input string) (filename, stem string, err error) {
@@ -40,15 +40,15 @@ func CleanName(input string) (filename, stem string, err error) {
 	return name, stemOf(name), nil
 }
 
-// Dir returns the .skills path inside notebookRoot.
+// Dir returns the .automations path inside notebookRoot.
 func Dir(notebookRoot string) string {
 	return filepath.Join(notebookRoot, DirName)
 }
 
-// List returns all skills in notebookRoot/.skills, sorted case-insensitively
-// by name (with filename as tie-breaker). A skill file with an empty body is
+// List returns all automations in notebookRoot/.automations, sorted case-insensitively
+// by name (with filename as tie-breaker). An automation file with an empty body is
 // still listed so it can be edited or deleted in the UI.
-func List(notebookRoot string) ([]Skill, error) {
+func List(notebookRoot string) ([]Automation, error) {
 	dir, err := store.ResolveInRoot(notebookRoot, DirName)
 	if err != nil {
 		return nil, err
@@ -61,7 +61,7 @@ func List(notebookRoot string) ([]Skill, error) {
 		return nil, fmt.Errorf("read automations directory: %w", err)
 	}
 
-	var skills []Skill
+	var automations []Automation
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || strings.HasPrefix(name, ".") || !strings.HasSuffix(strings.ToLower(name), ext) {
@@ -71,68 +71,68 @@ func List(notebookRoot string) ([]Skill, error) {
 		if err != nil {
 			continue
 		}
-		s, err := readSkill(path, name)
-		// A skill that parsed badly (empty body, unknown mode, bad
+		s, err := readAutomation(path, name)
+		// An automation that parsed badly (empty body, unknown mode, bad
 		// frontmatter) is still listed so it can be fixed or deleted. Only a
 		// file that could not be read at all, which has no Filename, is skipped.
 		if err != nil && s.Filename == "" {
 			continue
 		}
-		skills = append(skills, s)
+		automations = append(automations, s)
 	}
 
-	sort.SliceStable(skills, func(i, j int) bool {
-		li, lj := strings.ToLower(skills[i].Name), strings.ToLower(skills[j].Name)
+	sort.SliceStable(automations, func(i, j int) bool {
+		li, lj := strings.ToLower(automations[i].Name), strings.ToLower(automations[j].Name)
 		if li != lj {
 			return li < lj
 		}
-		return skills[i].Filename < skills[j].Filename
+		return automations[i].Filename < automations[j].Filename
 	})
 
-	return skills, nil
+	return automations, nil
 }
 
-// Load loads and validates a single skill by filename (or name) from
-// notebookRoot/.skills.
-func Load(notebookRoot, filename string) (Skill, error) {
+// Load loads and validates a single automation by filename (or name) from
+// notebookRoot/.automations.
+func Load(notebookRoot, filename string) (Automation, error) {
 	clean, _, err := CleanName(filename)
 	if err != nil {
-		return Skill{}, err
+		return Automation{}, err
 	}
 	path, err := store.ResolveInRoot(notebookRoot, filepath.Join(DirName, clean))
 	if err != nil {
-		return Skill{}, err
+		return Automation{}, err
 	}
-	return readSkill(path, clean)
+	return readAutomation(path, clean)
 }
 
-func readSkill(path, filename string) (Skill, error) {
+func readAutomation(path, filename string) (Automation, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Skill{}, fmt.Errorf("%w: %s", ErrNotFound, filename)
+		return Automation{}, fmt.Errorf("%w: %s", ErrNotFound, filename)
 	}
 	if err != nil {
-		return Skill{}, err
+		return Automation{}, err
 	}
 	defer f.Close()
 
 	info, err := f.Stat()
 	if err != nil {
-		return Skill{}, err
+		return Automation{}, err
 	}
 	if !info.Mode().IsRegular() {
-		return Skill{}, ErrNotRegular
+		return Automation{}, ErrNotRegular
 	}
 	if info.Size() > maxSize {
-		return Skill{}, ErrTooLarge
+		return Automation{}, ErrTooLarge
 	}
 
 	data, err := io.ReadAll(io.LimitReader(f, maxSize+1))
 	if err != nil {
-		return Skill{}, fmt.Errorf("read automation file: %w", err)
+		return Automation{}, fmt.Errorf("read automation file: %w", err)
 	}
 	if len(data) > maxSize {
-		return Skill{}, ErrTooLarge
+		return Automation{}, ErrTooLarge
 	}
 
 	s, parseErr := Parse(filename, data)

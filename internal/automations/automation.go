@@ -1,4 +1,4 @@
-package skills
+package automations
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 	"github.com/tkilb/para/internal/store"
 )
 
-// Mode represents how a skill is executed.
+// Mode represents how an automation is executed.
 type Mode string
 
 const (
@@ -35,13 +35,13 @@ var knownKeys = map[string]bool{
 	"filename":    true,
 }
 
-// Skill represents a notebook-associated prompt/skill definition.
-type Skill struct {
+// Automation represents a notebook-associated prompt/automation definition.
+type Automation struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
 	Mode        Mode   `yaml:"mode"`
 	Body        string `yaml:"-"`
-	// Form is the form definition of a ModeForm skill.
+	// Form is the form definition of a ModeForm automation.
 	Form     FormSpec `yaml:"-"`
 	Filename string   `yaml:"-"`
 	Rel      string   `yaml:"-"`
@@ -57,14 +57,14 @@ func stemOf(filename string) string {
 	return base
 }
 
-// Parse parses a skill markdown file from its content and filename.
+// Parse parses an automation markdown file from its content and filename.
 // Even when an error is returned (such as ErrEmptyBody or ErrInvalidMode),
-// the returned Skill has its Filename and fallback Name populated so the UI
+// the returned Automation has its Filename and fallback Name populated so the UI
 // can still list, edit, or delete the file.
-func Parse(filename string, data []byte) (Skill, error) {
+func Parse(filename string, data []byte) (Automation, error) {
 	base := filepath.Base(filename)
 	name := stemOf(base)
-	s := Skill{
+	s := Automation{
 		Name:     name,
 		Mode:     ModeNote,
 		Filename: base,
@@ -135,8 +135,8 @@ func Parse(filename string, data []byte) (Skill, error) {
 	return s, nil
 }
 
-// Format renders the skill to markdown bytes with properly encoded YAML frontmatter.
-func Format(s Skill) []byte {
+// Format renders the automation to markdown bytes with properly encoded YAML frontmatter.
+func Format(s Automation) []byte {
 	mode := s.Mode
 	if mode == "" {
 		mode = ModeNote
@@ -165,7 +165,7 @@ func Format(s Skill) []byte {
 	return buf.Bytes()
 }
 
-// StarterTemplate returns a markdown skeleton for creating a new skill.
+// StarterTemplate returns a markdown skeleton for creating a new automation.
 func StarterTemplate(name string, mode Mode) string {
 	if mode == "" {
 		mode = ModeNote

@@ -1,4 +1,4 @@
-package skills
+package automations
 
 import (
 	"os"
@@ -12,7 +12,7 @@ import (
 	"github.com/tkilb/para/internal/store"
 )
 
-const ptoSkill = `---
+const ptoAutomation = `---
 name: pto
 mode: form
 dest: /areas/_employee-resources/time-off/
@@ -40,14 +40,14 @@ PTO {{type}} from {{start}}{{#if end}} to {{end}}{{/if}}, {{hours}} hours per da
 {{reason}} {{unknown}}
 `
 
-func parsePTO(t *testing.T) Skill {
+func parsePTO(t *testing.T) Automation {
 	t.Helper()
-	s, err := Parse("pto.md", []byte(ptoSkill))
+	s, err := Parse("pto.md", []byte(ptoAutomation))
 	require.NoError(t, err)
 	return s
 }
 
-func TestParseFormSkill(t *testing.T) {
+func TestParseFormAutomation(t *testing.T) {
 	s := parsePTO(t)
 	assert.Equal(t, ModeForm, s.Mode)
 	assert.Equal(t, "/areas/_employee-resources/time-off/", s.Form.Dest)
@@ -185,7 +185,7 @@ func TestCreateFormNoteUsesCurrentDirWithoutDest(t *testing.T) {
 }
 
 func TestDuplicateKeepsFormDefinition(t *testing.T) {
-	data, ok, err := setNameInData("pto.md", []byte(ptoSkill), "pto_1", "", true)
+	data, ok, err := setNameInData("pto.md", []byte(ptoAutomation), "pto_1", "", true)
 	require.NoError(t, err)
 	require.True(t, ok)
 	s, err := Parse("pto_1.md", data)

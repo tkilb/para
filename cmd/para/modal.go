@@ -250,7 +250,7 @@ func (m model) runHistory(done, failed string, run func() (string, error)) model
 		m = m.notify(popup.Info, done+": "+desc)
 	}
 	m.para = m.para.Reload()
-	m.skills = m.skills.Reload()
+	m.automations = m.automations.Reload()
 	return m.refreshLinks()
 }
 
@@ -258,7 +258,7 @@ func (m model) runHistory(done, failed string, run func() (string, error)) model
 // question, prompt, form, picker, the help or a notification.
 func (m model) overlayOpen() bool {
 	_, notice := m.popups.Current()
-	return m.showingHelp || m.form != nil || m.skillForm != nil || m.clipForm != nil || m.picker != nil || m.grep != nil || m.notefind != nil ||
+	return m.showingHelp || m.form != nil || m.automationForm != nil || m.clipForm != nil || m.picker != nil || m.grep != nil || m.notefind != nil ||
 		m.question != nil || m.pending != nil || (m.input != nil && !m.input.inline) || notice
 }
 
@@ -273,10 +273,10 @@ func (m model) overlayModals(view string) string {
 		if m.question != nil {
 			view = popup.Overlay(view, popup.ConfirmBox(m.question.prompt, m.width), m.width, m.height)
 		}
-	case m.skillForm != nil:
-		view = popup.Overlay(view, m.skillForm.View(), m.width, m.height)
-		if m.skillForm.Picking() {
-			view = popup.Overlay(view, m.skillForm.CalendarView(), m.width, m.height)
+	case m.automationForm != nil:
+		view = popup.Overlay(view, m.automationForm.View(), m.width, m.height)
+		if m.automationForm.Picking() {
+			view = popup.Overlay(view, m.automationForm.CalendarView(), m.width, m.height)
 		}
 		if m.question != nil {
 			view = popup.Overlay(view, popup.ConfirmBox(m.question.prompt, m.width), m.width, m.height)
@@ -326,8 +326,8 @@ func (m model) statusLine() string {
 	if m.importing > 0 {
 		return statusbar.RenderWithBook(m.notebookName(), m.syncState(), []statusbar.Binding{{Key: "…", Label: m.importLabel}})
 	}
-	if m.skillRunning > 0 {
-		return statusbar.RenderWithBook(m.notebookName(), m.syncState(), []statusbar.Binding{{Key: "…", Label: m.skillLabel}})
+	if m.automationRunning > 0 {
+		return statusbar.RenderWithBook(m.notebookName(), m.syncState(), []statusbar.Binding{{Key: "…", Label: m.automationLabel}})
 	}
 	if m.markArmed {
 		return statusbar.RenderWithBook(m.notebookName(), m.syncState(), []statusbar.Binding{{Key: "m", Label: "press m again to mark or unmark the note"}})

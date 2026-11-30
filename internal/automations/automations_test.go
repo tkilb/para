@@ -1,4 +1,4 @@
-package skills
+package automations
 
 import (
 	"os"
@@ -11,11 +11,11 @@ import (
 
 func TestParse(t *testing.T) {
 	tests := []struct {
-		name        string
-		filename    string
-		content     string
-		expectSkill Skill
-		expectErr   bool
+		name             string
+		filename         string
+		content          string
+		expectAutomation Automation
+		expectErr        bool
 	}{
 		{
 			name:     "full frontmatter",
@@ -27,7 +27,7 @@ mode: note
 ---
 
 Summarize the following note clearly.`,
-			expectSkill: Skill{
+			expectAutomation: Automation{
 				Name:        "Custom Summarizer",
 				Description: "A helpful summarizer",
 				Mode:        ModeNote,
@@ -40,13 +40,13 @@ Summarize the following note clearly.`,
 			name:     "frontmatter with triple dash inside value",
 			filename: "dashes.md",
 			content: `---
-name: Dash --- Skill
+name: Dash --- Automation
 description: Has --- inside description
 mode: note
 ---
 Prompt body with --- inside.`,
-			expectSkill: Skill{
-				Name:        "Dash --- Skill",
+			expectAutomation: Automation{
+				Name:        "Dash --- Automation",
 				Description: "Has --- inside description",
 				Mode:        ModeNote,
 				Body:        "Prompt body with --- inside.",
@@ -62,7 +62,7 @@ mode: interactive
 description: Chat with assistant
 ---
 Interactive session instructions.`,
-			expectSkill: Skill{
+			expectAutomation: Automation{
 				Name:        "chat",
 				Description: "Chat with assistant",
 				Mode:        ModeInteractive,
@@ -78,7 +78,7 @@ Interactive session instructions.`,
 mode: import
 ---
 Import instructions.`,
-			expectSkill: Skill{
+			expectAutomation: Automation{
 				Name:     "transcribe",
 				Mode:     ModeImport,
 				Body:     "Import instructions.",
@@ -90,7 +90,7 @@ Import instructions.`,
 			name:     "no frontmatter defaults to note",
 			filename: "review.md",
 			content:  "Review this note for grammar and style.",
-			expectSkill: Skill{
+			expectAutomation: Automation{
 				Name:     "review",
 				Mode:     ModeNote,
 				Body:     "Review this note for grammar and style.",
@@ -122,7 +122,7 @@ Body text.`,
 				require.Error(t, err)
 			} else {
 				require.NoError(t, err)
-				assert.Equal(t, tt.expectSkill, s)
+				assert.Equal(t, tt.expectAutomation, s)
 			}
 		})
 	}
@@ -138,12 +138,12 @@ func TestCleanNameAndPathSafety(t *testing.T) {
 	}{
 		{name: "plain name", input: "summarize", wantFile: "summarize.md", wantStem: "summarize"},
 		{name: "with md ext", input: "summarize.md", wantFile: "summarize.md", wantStem: "summarize"},
-		{name: "trimmed whitespace", input: "  my skill  ", wantFile: "my skill.md", wantStem: "my skill"},
+		{name: "trimmed whitespace", input: "  my automation  ", wantFile: "my automation.md", wantStem: "my automation"},
 		{name: "empty", input: "   ", expectErr: true},
 		{name: "dot", input: ".", expectErr: true},
 		{name: "dotdot", input: "..", expectErr: true},
 		{name: "parent traversal", input: "../outside", expectErr: true},
-		{name: "subdirectory slash", input: "sub/skill", expectErr: true},
+		{name: "subdirectory slash", input: "sub/automation", expectErr: true},
 		{name: "trailing slash directory", input: "folder/", expectErr: true},
 		{name: "nul byte", input: "bad\x00name", expectErr: true},
 	}
@@ -166,8 +166,8 @@ func TestCleanNameAndPathSafety(t *testing.T) {
 	require.Error(t, err)
 }
 
-// writeSkill writes s into root/.skills and returns the file's path.
-func writeSkill(t *testing.T, root string, s Skill) string {
+// writeAutomation writes s into root/.automations and returns the file's path.
+func writeAutomation(t *testing.T, root string, s Automation) string {
 	t.Helper()
 	filename := s.Filename
 	if filename == "" {
@@ -189,42 +189,42 @@ func TestStoreOperations(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, list)
 
-	// Save skill 1
-	s1 := Skill{
-		Name:        "b-skill",
-		Description: "Second skill",
+	// Save automation 1
+	s1 := Automation{
+		Name:        "b-automation",
+		Description: "Second automation",
 		Mode:        ModeNote,
 		Body:        "Prompt B",
 	}
-	p1 := writeSkill(t, tempDir, s1)
-	assert.Equal(t, filepath.Join(tempDir, ".skills", "b-skill.md"), p1)
+	p1 := writeAutomation(t, tempDir, s1)
+	assert.Equal(t, filepath.Join(tempDir, ".automations", "b-automation.md"), p1)
 
-	// Save skill 2
-	s2 := Skill{
-		Name:        "a-skill",
-		Description: "First skill",
+	// Save automation 2
+	s2 := Automation{
+		Name:        "a-automation",
+		Description: "First automation",
 		Mode:        ModeInteractive,
 		Body:        "Prompt A",
 	}
-	writeSkill(t, tempDir, s2)
+	writeAutomation(t, tempDir, s2)
 
-	// List should return sorted by name (a-skill, b-skill)
+	// List should return sorted by name (a-automation, b-automation)
 	list, err = List(tempDir)
 	require.NoError(t, err)
 	require.Len(t, list, 2)
-	assert.Equal(t, "a-skill", list[0].Name)
+	assert.Equal(t, "a-automation", list[0].Name)
 	assert.Equal(t, ModeInteractive, list[0].Mode)
-	assert.Equal(t, "b-skill", list[1].Name)
+	assert.Equal(t, "b-automation", list[1].Name)
 	assert.Equal(t, ModeNote, list[1].Mode)
 
 	// Load loaded
-	loaded, err := Load(tempDir, "b-skill")
+	loaded, err := Load(tempDir, "b-automation")
 	require.NoError(t, err)
-	assert.Equal(t, "b-skill", loaded.Name)
+	assert.Equal(t, "b-automation", loaded.Name)
 	assert.Equal(t, "Prompt B", loaded.Body)
 
-	// An empty-body skill file (e.g. starter template before body is added) is still listed
-	starterPath := filepath.Join(tempDir, ".skills", "c-starter.md")
+	// An empty-body automation file (e.g. starter template before body is added) is still listed
+	starterPath := filepath.Join(tempDir, ".automations", "c-starter.md")
 	require.NoError(t, os.WriteFile(starterPath, []byte(StarterTemplate("c-starter", ModeNote)), 0o644))
 	list, err = List(tempDir)
 	require.NoError(t, err)
@@ -237,22 +237,22 @@ func TestStoreOperations(t *testing.T) {
 	list, err = List(tempDir)
 	require.NoError(t, err)
 	require.Len(t, list, 2)
-	assert.Equal(t, "a-skill", list[0].Name)
+	assert.Equal(t, "a-automation", list[0].Name)
 
-	// Loading a missing skill returns ErrNotFound
-	_, err = Load(tempDir, "b-skill.md")
+	// Loading a missing automation returns ErrNotFound
+	_, err = Load(tempDir, "b-automation.md")
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
 func TestFormatAndStarterTemplateSpecialYAMLChars(t *testing.T) {
-	s := Skill{
-		Name:        "my-skill: part #1",
+	s := Automation{
+		Name:        "my-automation: part #1",
 		Description: "desc: with 'quotes' and #hash",
 		Mode:        ModeNote,
 		Body:        "My instructions",
 	}
 	out := Format(s)
-	parsed, err := Parse("my-skill.md", out)
+	parsed, err := Parse("my-automation.md", out)
 	require.NoError(t, err)
 	assert.Equal(t, s.Name, parsed.Name)
 	assert.Equal(t, s.Description, parsed.Description)
@@ -274,10 +274,10 @@ func TestStoreEdgeCases(t *testing.T) {
 	_, err := Load(tempDir, "missing")
 	require.ErrorIs(t, err, ErrNotFound)
 
-	// Skill file over size limit
-	skillsDir := filepath.Join(tempDir, ".skills")
-	require.NoError(t, os.MkdirAll(skillsDir, 0o755))
-	largeFile := filepath.Join(skillsDir, "large.md")
+	// Automation file over size limit
+	automationsDir := filepath.Join(tempDir, ".automations")
+	require.NoError(t, os.MkdirAll(automationsDir, 0o755))
+	largeFile := filepath.Join(automationsDir, "large.md")
 	f, err := os.Create(largeFile)
 	require.NoError(t, err)
 	require.NoError(t, f.Truncate(2<<20)) // 2 MB
@@ -287,7 +287,7 @@ func TestStoreEdgeCases(t *testing.T) {
 	require.ErrorIs(t, err, ErrTooLarge)
 }
 
-func TestListKeepsSkillWithInvalidMode(t *testing.T) {
+func TestListKeepsAutomationWithInvalidMode(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, DirName), 0o755))
 	data := []byte("---\nname: odd\nmode: bogus\n---\n\nbody\n")

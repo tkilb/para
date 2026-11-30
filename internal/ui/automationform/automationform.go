@@ -1,8 +1,8 @@
-// Package skillform implements the pop-up form of a form skill: one bordered
-// box for each field the skill defines, in the style of the Add Note form.
+// Package automationform implements the pop-up form of a form automation: one bordered
+// box for each field the automation defines, in the style of the Add Note form.
 // Tab and shift+tab (or up and down) move between the boxes; a choice field
 // changes with left and right or by typing the start of a choice.
-package skillform
+package automationform
 
 import (
 	"slices"
@@ -14,7 +14,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/tkilb/para/internal/skills"
+	"github.com/tkilb/para/internal/automations"
 	"github.com/tkilb/para/internal/ui/calendar"
 	"github.com/tkilb/para/internal/ui/panel"
 )
@@ -37,7 +37,7 @@ const (
 // Model is the form state. Methods return updated copies.
 type Model struct {
 	name    string
-	fields  []skills.Field
+	fields  []automations.Field
 	inputs  []textinput.Model
 	areas   []textarea.Model // used by textarea fields only
 	choice  []int            // chosen index of each choice field
@@ -52,7 +52,7 @@ type Model struct {
 // New returns a form named name with one box for each field, filled with the
 // fields' defaults (a date default of "today" means now), sized for a
 // screenWidth x screenHeight terminal, with the first field focused.
-func New(name string, fields []skills.Field, now time.Time, screenWidth, screenHeight int) (Model, tea.Cmd) {
+func New(name string, fields []automations.Field, now time.Time, screenWidth, screenHeight int) (Model, tea.Cmd) {
 	m := Model{
 		name: name, fields: fields,
 		inputs: make([]textinput.Model, len(fields)),
@@ -64,14 +64,14 @@ func New(name string, fields []skills.Field, now time.Time, screenWidth, screenH
 		in := textinput.New()
 		in.Prompt = ""
 		in.CharLimit = valueLimit
-		if f.Type == skills.TypeDate {
+		if f.Type == automations.TypeDate {
 			in.Placeholder = "YYYY-MM-DD"
 		}
 		init := f.Initial(now)
-		if f.Type == skills.TypeTextarea {
+		if f.Type == automations.TypeTextarea {
 			m.areas[i] = newArea(init)
 		}
-		if f.Type == skills.TypeChoice {
+		if f.Type == automations.TypeChoice {
 			m.choice[i] = max(indexOf(f.Choices, init), 0)
 		} else {
 			in.SetValue(init)
@@ -107,7 +107,7 @@ func newArea(text string) textarea.Model {
 	return a
 }
 
-func (m Model) isArea(i int) bool { return m.fields[i].Type == skills.TypeTextarea }
+func (m Model) isArea(i int) bool { return m.fields[i].Type == automations.TypeTextarea }
 
 // InTextArea reports whether a multi-line field has the keyboard, where enter
 // starts a new line instead of saving.
@@ -148,9 +148,9 @@ func indexOf(list []string, v string) int {
 func (m Model) WithValues(v map[string]string, i int) (Model, tea.Cmd) {
 	m = m.clone()
 	for j, f := range m.fields {
-		if f.Type == skills.TypeChoice {
+		if f.Type == automations.TypeChoice {
 			m.choice[j] = max(indexOf(f.Choices, v[f.Name]), 0)
-		} else if f.Type == skills.TypeTextarea {
+		} else if f.Type == automations.TypeTextarea {
 			m.areas[j].SetValue(v[f.Name])
 		} else {
 			m.inputs[j].SetValue(v[f.Name])
@@ -188,9 +188,9 @@ func (m Model) Resize(screenWidth, screenHeight int) Model {
 func (m Model) Values() map[string]string {
 	out := make(map[string]string, len(m.fields))
 	for i, f := range m.fields {
-		if f.Type == skills.TypeChoice {
+		if f.Type == automations.TypeChoice {
 			out[f.Name] = f.Choices[m.choice[i]]
-		} else if f.Type == skills.TypeTextarea {
+		} else if f.Type == automations.TypeTextarea {
 			out[f.Name] = m.areas[i].Value()
 		} else {
 			out[f.Name] = m.inputs[i].Value()
@@ -226,7 +226,7 @@ func (m Model) focus(i int) (Model, tea.Cmd) {
 	switch {
 	case m.isArea(i):
 		cmd = m.areas[i].Focus()
-	case m.fields[i].Type != skills.TypeChoice:
+	case m.fields[i].Type != automations.TypeChoice:
 		cmd = m.inputs[i].Focus()
 	}
 	return m, cmd
@@ -265,7 +265,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		switch key.String() {
 		case "ctrl+d":
 			// The calendar belongs to date fields only.
-			if m.fields[m.focused].Type == skills.TypeDate {
+			if m.fields[m.focused].Type == automations.TypeDate {
 				cal := calendar.New(m.inputs[m.focused].Value(), time.Now())
 				m.cal = &cal
 				return m, nil
@@ -290,7 +290,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			}
 		}
 	}
-	if m.fields[m.focused].Type == skills.TypeChoice {
+	if m.fields[m.focused].Type == automations.TypeChoice {
 		m = m.updateChoice(msg)
 		return m, nil
 	}
@@ -362,20 +362,20 @@ func (m Model) View() string {
 		}
 		body, rows := m.inputs[i].View(), 1
 		switch f.Type {
-		case skills.TypeChoice:
+		case automations.TypeChoice:
 			body = m.choiceLine(i)
-		case skills.TypeTextarea:
+		case automations.TypeTextarea:
 			body, rows = m.areas[i].View(), areaRows
 		}
 		var footer []panel.Footer
 		switch {
-		case m.focused == i && f.Type == skills.TypeDate:
+		case m.focused == i && f.Type == automations.TypeDate:
 			footer = append(footer, panel.Footer{Right: dateHint, Tint: true})
-		case m.focused == i && f.Type == skills.TypeTextarea:
+		case m.focused == i && f.Type == automations.TypeTextarea:
 			footer = append(footer, panel.Footer{Right: areaHint, Tint: true})
 		case i == len(m.fields)-1:
 			h := hint
-			if f.Type == skills.TypeChoice {
+			if f.Type == automations.TypeChoice {
 				h = choiceHint
 			}
 			footer = append(footer, panel.Footer{Right: h, Tint: true})
