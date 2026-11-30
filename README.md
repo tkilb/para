@@ -42,7 +42,7 @@ ui:
   mouse: true       # optional, default true
 digest:             # optional: the agentic import (see Importing with an agent)
   enabled: true     # off by default
-skills:             # optional: the AI command that runs skills (see Form skills)
+skills:             # optional: the AI command that runs automations (see Automations)
   agent:
     command: claude # any command-line AI tool; default claude
 sources:            # optional: the sources the Add Note form offers
@@ -90,13 +90,13 @@ Where para keeps its own state (your position in each notebook and the last note
 .para/
 ```
 
-para never edits files other than your notes, `.para-marks`, and notebook skills in `.skills/`, so it does not add that line for you. Obsidian already hides folders that start with a dot. The other files para keeps in a notebook are `.para-marks` (your marks, one note uid per line), described under `m` `m`, and `.skills/` (notebook skills and prompts, described under Skills). Unlike `.para/`, `.skills/` is tracked by git and travels with the notebook. Positions live outside the notebook.
+para never edits files other than your notes, `.para-marks`, and notebook automations in `.skills/`, so it does not add that line for you. Obsidian already hides folders that start with a dot. The other files para keeps in a notebook are `.para-marks` (your marks, one note uid per line), described under `m` `m`, and `.skills/` (notebook skills and prompts, described under Skills). Unlike `.para/`, `.skills/` is tracked by git and travels with the notebook. Positions live outside the notebook.
 
 ## The screen
 
 | Key | Panel | What it shows |
 | --- | --- | --- |
-| `1` | **Skills** | Notebook skills and prompts: compact at 1 line when unfocused; expands to 7-10 rows with nvim-like scrolloff when focused. |
+| `1` | **Automations** | Notebook automations (prompts and forms), stored as markdown files in the notebook's `.skills/` folder and configured under `skills:` in the config file: compact at 1 line when unfocused; expands to 7-10 rows with nvim-like scrolloff when focused. |
 | `2` | **PARA** | Five tabs (Inbox, Projects, Areas, Resources, Archives), each a folder browser. Only the selected tab is spelled out. Inside a folder, the first row is its path, with a dividing line under it. |
 | `3` | **Related** | What the selected note references and what references it, from its `related` property. |
 | `0` | **Content** | The selected note's text, with a cursor line. |
@@ -145,14 +145,14 @@ Every long list (the PARA panel, the finders, the text search and the pickers) s
 | `o` | Open the web address in the selected note's `source` in the browser; on an image or an image tab, open the image in the system's preferred viewer |
 | `ctrl+y` | Glossary: fuzzy-pick a term from `glossary.yaml` in the notebook root (listed alphabetically by term, ignoring case, whatever order the file has), a YAML mapping of term to definition (for example `PARA: Projects, Areas, Resources, Archive`). A term with several meanings, such as a three letter acronym, holds a list (`NAM:` then `- National Account Manager` and `- Not Actual Mileage` on indented lines) and shows as one row per meaning; adding a term that exists adds another meaning, and only an identical term and definition is refused. Typing also searches the definitions: a match in the term ranks first, then one in the first line of the definition, then one in the rest of it (whole text, ignoring case). `enter` shows the whole definition; `ctrl+n` adds a term, `ctrl+e` edits the highlighted one and `ctrl+x` deletes it (that meaning only, after a confirmation; `u` does not undo it). A new or edited term opens `$EDITOR` on a short buffer, as lazytask does: a `Term:` line, then `Definition:` with the text after it, which may run over as many lines as you like. Save and quit to store it; an empty definition is stored as blank, a buffer with no term is refused, and an editor that exits with an error cancels the edit. A Definition pane under the list shows the whole wrapped definition of the highlighted term, with the first line break doubled so the first line stands apart. Comments and the order of the other terms in the file are kept. A missing file is an empty glossary, created by the first add; a file that is not a mapping of text or lists of text is left untouched and reported |
 | `ctrl+t` | Append a template to the end of the selected note (choose it in a picker; `u` undoes it) |
-| `ctrl+s` | Summon skills / prompts: choose a notebook skill to run on the selected note (`mode: note`), interactively (`mode: interactive`), as a custom import (`mode: import`), or through a pop-up form (`mode: form`) |
+| `ctrl+s` | Summon automations: choose a notebook automation to run on the selected note (`mode: note`), interactively (`mode: interactive`), as a custom import (`mode: import`), or through a pop-up form (`mode: form`) |
 | `b` / `t` / `T` | Open yesterday's / today's / tomorrow's daily note |
 | `u` / `ctrl+r` | Undo / redo |
 | `ctrl+g` | Open [lazygit](https://github.com/jesseduffield/lazygit) in the open notebook's folder, so a commit needs no `cd`. para hands the terminal over until you quit lazygit, then refreshes from disk and re-reads the git state in the status bar. lazygit must be on your `PATH` |
 | `ctrl+l` | Refresh from disk |
 | `ctrl+z` | Suspend |
 
-**Form skills.** A skill with `mode: form` opens a pop-up form like Add Note and saves a new note from the answers. Its frontmatter defines the input form; its body is the note template:
+**Form automations.** An automation with `mode: form` opens a pop-up form like Add Note and saves a new note from the answers. Its frontmatter defines the input form; its body is the note template:
 
 ```yaml
 ---
@@ -176,7 +176,7 @@ PTO {{type}} from {{start}}.
 
 `{{field}}` is replaced by the answer, and `{{#if field}}text{{/if}}` keeps its text only when the answer is not blank. Any other `{{word}}` stays as written. A date field may set `after: start` (another date field's name) so that, when both are filled, it cannot be earlier than that field. A `textarea` field is a taller box where enter starts a new line (`ctrl+s` saves). On a date field, `ctrl+d` opens a calendar (arrows move the day, `[` and `]` the month, `t` is today, enter picks, esc closes); it does nothing on other fields. A taken file name gets a number (`PTO 2026-12-24 2.md`), `u` undoes the new note, and the note has no kind.
 
-**The skills agent.** Note skills (`mode: note`), import skills (`mode: import`) and interactive skills (`mode: interactive`) run the command in `skills.agent`. Para holds no tool-specific flags except the default for `claude`, which is `-p --tools "" --disable-slash-commands` with the prompt on stdin. For any other command, list the arguments yourself:
+**The automation agent.** Note automations (`mode: note`), import automations (`mode: import`) and interactive automations (`mode: interactive`) run the command in `skills.agent`. Para holds no tool-specific flags except the default for `claude`, which is `-p --tools "" --disable-slash-commands` with the prompt on stdin. For any other command, list the arguments yourself:
 
 ```yaml
 skills:
@@ -184,11 +184,11 @@ skills:
     command: mytool                 # a name on the PATH or a path
     args: [--print, --no-tools]     # required for a command other than claude: make it answer once and exit
     prompt: arg                     # stdin or arg (default arg for a command other than claude); {prompt} in args marks where an arg prompt goes, else it is added last
-    interactive_args: [chat, -i]    # before the prompt for an interactive skill; default none
+    interactive_args: [chat, -i]    # before the prompt for an interactive automation; default none
     timeout: 5m                     # 1s to 1h, default 5m
 ```
 
-A note's text is untrusted, so choose `args` that keep the tool from reading or writing files and running commands; para cannot check that for a tool it does not know. If the command is not on the PATH, those skills show a warning that names it. An import skill asks the agent to reply with JSON in a schema given in the prompt. The plain `I` import still uses the `digest` section.
+A note's text is untrusted, so choose `args` that keep the tool from reading or writing files and running commands; para cannot check that for a tool it does not know. If the command is not on the PATH, those automations show a warning that names it. An import automation asks the agent to reply with JSON in a schema given in the prompt. The plain `I` import still uses the `digest` section.
 
 In every picker, type to narrow the list (words separated by spaces must all match), move with `↑`/`↓`, page with `pgup`/`pgdown` or `ctrl+u`/`ctrl+d`, choose with `enter`, cancel with `esc`.
 

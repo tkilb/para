@@ -52,7 +52,7 @@ func (m Model) paste(overwrite, confirmed bool) (Model, Effect) {
 		}
 		if !confirmed {
 			return m, Effect{Confirm: &Confirm{
-				Prompt: fmt.Sprintf("Overwrite %s? Replaced skills go to the trash.", countSkills(plan.Collisions)),
+				Prompt: fmt.Sprintf("Overwrite %s? Replaced automations go to the trash.", countSkills(plan.Collisions)),
 				Op:     OpOverwritePaste,
 			}}
 		}
@@ -101,7 +101,7 @@ func (m Model) askRename() (Model, Effect) {
 	}
 	initial := strings.TrimSuffix(strings.TrimSuffix(s.Filename, ".md"), ".MD")
 	return m, Effect{Prompt: &Prompt{
-		Title:   "Rename skill",
+		Title:   "Rename automation",
 		Initial: initial,
 		Op:      OpRename,
 	}}
@@ -158,7 +158,7 @@ func (m Model) applyInput(op InputOp, text string) (Model, Effect) {
 		}
 		fn, act, err := skills.CreateInStore(m.store, text, skills.ModeNote)
 		if err != nil {
-			return m, Effect{Err: fmt.Errorf("create skill failed: %w", err)}
+			return m, Effect{Err: fmt.Errorf("create automation failed: %w", err)}
 		}
 		m.keep = fn
 		m = m.Reload()
@@ -174,7 +174,7 @@ func (m Model) applyInput(op InputOp, text string) (Model, Effect) {
 			return m, Effect{Info: "The name is unchanged."}
 		}
 		if err != nil {
-			return m, Effect{Err: fmt.Errorf("rename skill: %w", err)}
+			return m, Effect{Err: fmt.Errorf("rename automation: %w", err)}
 		}
 		m.keep = newFn
 		m = m.Reload()

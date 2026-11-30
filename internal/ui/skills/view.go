@@ -28,7 +28,7 @@ func (m Model) markOf(s skills.Skill) mark {
 // View renders the panel into outerWidth x outerHeight.
 func (m Model) View(outerWidth, outerHeight int, focused bool) string {
 	width, height := panel.InnerSize(outerWidth, outerHeight)
-	title := "1 Skills"
+	title := "1 Automations"
 
 	if height <= 1 || !focused {
 		var line string
@@ -39,11 +39,11 @@ func (m Model) View(outerWidth, outerHeight int, focused bool) string {
 		count := len(m.skills)
 		switch count {
 		case 0:
-			line = dimStyle.Render(fmt.Sprintf("%s · 0 skills", agentName))
+			line = dimStyle.Render(fmt.Sprintf("%s · 0 automations", agentName))
 		case 1:
-			line = fmt.Sprintf("%s · 1 skill", agentName)
+			line = fmt.Sprintf("%s · 1 automation", agentName)
 		default:
-			line = fmt.Sprintf("%s · %d skills", agentName, count)
+			line = fmt.Sprintf("%s · %d automations", agentName, count)
 		}
 		line = ansi.Truncate(line, width, "…")
 		return panel.Frame(title, line, width, height, focused)
@@ -60,7 +60,7 @@ func (m Model) View(outerWidth, outerHeight int, focused bool) string {
 	case m.loadErr != nil:
 		body = errorStyle.Render(ansi.Truncate(m.loadErr.Error(), width, "…"))
 	case len(m.skills) == 0:
-		body = dimStyle.Render("(empty — press a to add a skill)")
+		body = dimStyle.Render("(empty — press a to add an automation)")
 	default:
 		top := panel.ScrollTop(m.top, m.cursor, len(m.skills), height, panel.ScrollOff)
 		start, end := panel.Window(top, len(m.skills), height)
@@ -194,14 +194,14 @@ func highlight(s, query string, base lipgloss.Style, onCursor bool) string {
 
 func countSkills(n int) string {
 	if n == 1 {
-		return "1 skill"
+		return "1 automation"
 	}
-	return fmt.Sprintf("%d skills", n)
+	return fmt.Sprintf("%d automations", n)
 }
 
 func alreadyExist(n int) string {
 	if n == 1 {
-		return "1 skill already exists"
+		return "1 automation already exists"
 	}
-	return fmt.Sprintf("%d skills already exist", n)
+	return fmt.Sprintf("%d automations already exist", n)
 }

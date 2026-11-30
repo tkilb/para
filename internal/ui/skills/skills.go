@@ -352,8 +352,8 @@ func (m Model) update(msg tea.KeyMsg) (Model, Effect) {
 		return m.askDelete(OpDelete)
 	case "a":
 		return m, Effect{Prompt: &Prompt{
-			Title: "New skill",
-			Label: "Skill name:",
+			Title: "New automation",
+			Label: "Automation name:",
 			Op:    OpCreate,
 		}}
 	case "r":
@@ -377,7 +377,7 @@ func (m Model) update(msg tea.KeyMsg) (Model, Effect) {
 	case "/":
 		return m, Effect{Prompt: &Prompt{
 			Op:          OpSearch,
-			Placeholder: "search skills...",
+			Placeholder: "search automations...",
 			Inline:      true,
 			CancelOp:    OpClearSearch,
 		}}

@@ -54,7 +54,7 @@ const (
 
 var panelNames = map[panelID]string{
 	panelContent: "Content",
-	panelBlank:   "1 Skills",
+	panelBlank:   "1 Automations",
 	panelPARA:    "PARA",
 	panelRelated: "Related",
 	panelInfo:    "Info",

@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	skillsPickerTitle = "Skills"
+	skillsPickerTitle = "Automations"
 )
 
 type skillNoteDoneMsg struct {
@@ -48,10 +48,10 @@ type skillEditDoneMsg struct {
 func (m model) summonSkills() (model, tea.Cmd) {
 	loaded, err := skills.List(m.notebookPath())
 	if err != nil {
-		return m.notify(popup.Warning, capitalize(fmt.Sprintf("could not list skills: %s.", err))), nil
+		return m.notify(popup.Warning, capitalize(fmt.Sprintf("could not list automations: %s.", err))), nil
 	}
 	if len(loaded) == 0 {
-		return m.notify(popup.Info, "No skills in .skills/ (focus [1] and press a to add one)."), nil
+		return m.notify(popup.Info, "No automations in .skills/ (focus [1] and press a to add one)."), nil
 	}
 
 	items := make([]picker.Item, len(loaded))
@@ -76,10 +76,10 @@ func (m model) summonSkills() (model, tea.Cmd) {
 func (m model) onSkillChosen(filename string) (model, tea.Cmd) {
 	s, err := skills.Load(m.notebookPath(), filename)
 	if errors.Is(err, skills.ErrEmptyBody) {
-		return m.notify(popup.Warning, "That skill has no instructions yet. Focus [1] and press e to edit it."), nil
+		return m.notify(popup.Warning, "That automation has no instructions yet. Focus [1] and press e to edit it."), nil
 	}
 	if err != nil {
-		return m.notify(popup.Error, capitalize(fmt.Sprintf("could not load skill: %s.", err))), nil
+		return m.notify(popup.Error, capitalize(fmt.Sprintf("could not load automation: %s.", err))), nil
 	}
 	return m.executeSkill(s)
 }
@@ -87,7 +87,7 @@ func (m model) onSkillChosen(filename string) (model, tea.Cmd) {
 // executeSkill dispatches the skill according to its mode.
 func (m model) executeSkill(s skills.Skill) (model, tea.Cmd) {
 	if strings.TrimSpace(s.Body) == "" {
-		return m.notify(popup.Warning, "That skill has no instructions yet. Press e to edit it."), nil
+		return m.notify(popup.Warning, "That automation has no instructions yet. Press e to edit it."), nil
 	}
 	switch s.Mode {
 	case skills.ModeImport:
@@ -149,7 +149,7 @@ func (m model) runNoteSkill(s skills.Skill) (model, tea.Cmd) {
 
 	entry, ok := m.para.SelectedNote()
 	if !ok {
-		return m.notify(popup.Info, "Select a note to run this skill against."), nil
+		return m.notify(popup.Info, "Select a note to run this automation against."), nil
 	}
 
 	notePath, err := m.store.Path(entry.Rel)
@@ -187,7 +187,7 @@ func (m model) finishSkillNote(msg skillNoteDoneMsg) (model, tea.Cmd) {
 		m.history.Push(msg.result.Action)
 	}
 	if msg.err != nil {
-		return m.notify(popup.Error, fmt.Sprintf("Skill failed: %s.", msg.err)), nil
+		return m.notify(popup.Error, fmt.Sprintf("Automation failed: %s.", msg.err)), nil
 	}
 
 	if msg.store == m.store {
