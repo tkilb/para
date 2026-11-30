@@ -64,6 +64,8 @@ type Config struct {
 	TemplatesDir string
 	// Digest configures the agentic import.
 	Digest Digest
+	// Skills configures notebook skills, including the AI command they run.
+	Skills Skills
 }
 
 // Notebook is one configured notebook root.
@@ -117,6 +119,7 @@ type rawConfig struct {
 	Sources   yaml.Node `yaml:"sources"`
 	Kinds     yaml.Node `yaml:"kinds"`
 	Digest    yaml.Node `yaml:"digest"`
+	Skills    yaml.Node `yaml:"skills"`
 	Retention struct {
 		Daily string `yaml:"daily"`
 	} `yaml:"retention"`
@@ -181,7 +184,12 @@ func Parse(data []byte, home string) (Config, error) {
 		return Config{}, err
 	}
 
-	cfg := Config{Retention: Retention{DailyDays: days}, Sources: sources, Kinds: kinds, TemplatesDir: templatesDir(home), Digest: digest}
+	skills, err := parseSkills(&raw.Skills)
+	if err != nil {
+		return Config{}, err
+	}
+
+	cfg := Config{Retention: Retention{DailyDays: days}, Sources: sources, Kinds: kinds, TemplatesDir: templatesDir(home), Digest: digest, Skills: skills}
 	cfg.UI.MouseOff = raw.UI.Mouse != nil && !*raw.UI.Mouse
 	for _, p := range raw.Notebooks {
 		nb, err := newNotebook(p, home)

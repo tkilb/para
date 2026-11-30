@@ -89,6 +89,12 @@ func TestParse(t *testing.T) {
 			if tt.want.Digest == (Digest{}) {
 				tt.want.Digest = Digest{Command: "claude", Model: "sonnet", Timeout: 5 * time.Minute}
 			}
+			if tt.want.Skills.Agent.Command == "" {
+				tt.want.Skills = Skills{Agent: SkillsAgent{
+					Command: "claude", Args: []string{"-p", "--tools", "", "--disable-slash-commands"},
+					PromptOnStdin: true, Timeout: 5 * time.Minute,
+				}}
+			}
 			assert.Equal(t, tt.want, got)
 		})
 	}
