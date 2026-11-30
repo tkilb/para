@@ -134,13 +134,19 @@ func (r Runner) InteractiveCmd(dir, prompt string) *exec.Cmd {
 	return cmd
 }
 
-// NonInteractiveArgs returns the CLI arguments for running a single turn in print mode.
+// promptOnStdin reports whether the prompt is sent on stdin rather than as an
+// argument, so a large note does not hit the operating system's limit on the
+// size of an argument. Only claude is known to read it that way.
+func (r Runner) promptOnStdin() bool { return r.Agent == AgentClaude }
+
+// NonInteractiveArgs returns the CLI arguments for running a single turn in
+// print mode. When promptOnStdin is true the prompt is left out.
 func (r Runner) NonInteractiveArgs(prompt string) []string {
 	switch r.Agent {
 	case AgentAGY:
 		return []string{"-p", prompt, "--disable-slash-commands"}
 	case AgentClaude:
-		return []string{"-p", prompt, "--tools", "", "--disable-slash-commands"}
+		return []string{"-p", "--tools", "", "--disable-slash-commands"}
 	default:
 		return []string{"-p", prompt}
 	}
@@ -172,6 +178,9 @@ func (r Runner) RunNoteInStore(ctx context.Context, st store.Store, notebookRoot
 	args := r.NonInteractiveArgs(prompt)
 	cmd := exec.CommandContext(runCtx, r.BinPath, args...)
 	cmd.WaitDelay = killGrace
+	if r.promptOnStdin() {
+		cmd.Stdin = strings.NewReader(prompt)
+	}
 
 	tmpDir, err := os.MkdirTemp("", "para-skill-")
 	if err == nil {

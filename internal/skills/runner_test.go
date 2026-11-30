@@ -162,3 +162,29 @@ func TestInteractiveCmdGuardsLeadingDash(t *testing.T) {
 	require.Len(t, cmd.Args, 2)
 	assert.False(t, strings.HasPrefix(cmd.Args[1], "-"))
 }
+
+func TestRunNoteSendsClaudePromptOnStdin(t *testing.T) {
+	tempDir := t.TempDir()
+	st := store.NewMarkdown(tempDir)
+	// The mock agent prints its stdin and records its arguments.
+	argsFile := filepath.Join(tempDir, "args.txt")
+	script := "#!/bin/sh\nprintf '%s ' \"$@\" > " + argsFile + "\ncat\n"
+	scriptPath := filepath.Join(tempDir, "mock-agent.sh")
+	require.NoError(t, os.WriteFile(scriptPath, []byte(script), 0o755))
+
+	runner := Runner{Agent: AgentClaude, BinPath: scriptPath, Timeout: 10 * time.Second}
+	// A note far larger than one argument may be on Linux (128 KiB).
+	big := strings.Repeat("0123456789abcdef", 32*1024) // 512 KiB
+	s := Skill{Name: "echo", Mode: ModeNote, Body: "Echo this"}
+
+	res, err := runner.RunNoteInStore(context.Background(), st, tempDir, "big.md", big, s, time.Now())
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(tempDir, res.Rel))
+	require.NoError(t, err)
+	assert.Contains(t, string(data), big)
+
+	args, err := os.ReadFile(argsFile)
+	require.NoError(t, err)
+	assert.NotContains(t, string(args), "Echo this")
+	assert.Contains(t, string(args), "--tools")
+}
