@@ -22,6 +22,11 @@ const (
 // knows no other tool's flags: any other command must set its own args.
 var defaultAutomationsArgs = []string{"-p", "--tools", "", "--disable-slash-commands"}
 
+// defaultInteractiveArgs name a claude session "para: <automation>", which
+// claude shows in its prompt box and the terminal title, so the session is not
+// mistaken for an ordinary AI pane.
+var defaultInteractiveArgs = []string{"--name", "para: {automation}"}
+
 // Automations configures notebook automations.
 type Automations struct {
 	Agent AutomationsAgent
@@ -41,7 +46,8 @@ type AutomationsAgent struct {
 	// PromptOnStdin sends the prompt on stdin instead of as an argument.
 	PromptOnStdin bool
 	// InteractiveArgs come before the prompt when an automation opens an
-	// interactive session.
+	// interactive session. {automation} and {note} in an argument are replaced
+	// by the automation's name and the selected note's path.
 	InteractiveArgs []string
 	Timeout         time.Duration
 }
@@ -50,10 +56,11 @@ type AutomationsAgent struct {
 // absent or empty section gives the claude defaults.
 func parseAutomations(n *yaml.Node) (Automations, error) {
 	s := Automations{Agent: AutomationsAgent{
-		Command:       defaultAutomationsCommand,
-		Args:          append([]string(nil), defaultAutomationsArgs...),
-		PromptOnStdin: true,
-		Timeout:       defaultAutomationsTimeout,
+		Command:         defaultAutomationsCommand,
+		Args:            append([]string(nil), defaultAutomationsArgs...),
+		PromptOnStdin:   true,
+		InteractiveArgs: append([]string(nil), defaultInteractiveArgs...),
+		Timeout:         defaultAutomationsTimeout,
 	}}
 	if isEmpty(n) {
 		return s, nil
@@ -87,7 +94,7 @@ func parseAutomationsAgent(n *yaml.Node) (AutomationsAgent, error) {
 	if n.Kind != yaml.MappingNode {
 		return a, errors.New("automations.agent must be a mapping, for example: automations.agent: {command: claude}")
 	}
-	var haveArgs, havePrompt bool
+	var haveArgs, havePrompt, haveInteractive bool
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		name, val := n.Content[i].Value, n.Content[i+1]
 		var err error
@@ -99,6 +106,7 @@ func parseAutomationsAgent(n *yaml.Node) (AutomationsAgent, error) {
 			haveArgs = true
 		case "interactive_args":
 			a.InteractiveArgs, err = stringList("interactive_args", val)
+			haveInteractive = true
 		case "prompt":
 			a.PromptOnStdin, err = promptMode(val)
 			havePrompt = true
@@ -118,6 +126,9 @@ func parseAutomationsAgent(n *yaml.Node) (AutomationsAgent, error) {
 		if !havePrompt {
 			a.PromptOnStdin = true
 		}
+		if !haveInteractive {
+			a.InteractiveArgs = append([]string(nil), defaultInteractiveArgs...)
+		}
 		return a, nil
 	}
 	if !haveArgs {
@@ -130,6 +141,7 @@ func parseAutomationsAgent(n *yaml.Node) (AutomationsAgent, error) {
 func withClaudeDefaults(a AutomationsAgent) AutomationsAgent {
 	a.Args = append([]string(nil), defaultAutomationsArgs...)
 	a.PromptOnStdin = true
+	a.InteractiveArgs = append([]string(nil), defaultInteractiveArgs...)
 	return a
 }
 

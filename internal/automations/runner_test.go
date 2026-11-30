@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -48,13 +47,13 @@ func TestBuildImportPrompt(t *testing.T) {
 
 func TestInteractiveCmd(t *testing.T) {
 	plain := Runner{Command: "/bin/tool"}
-	cmd := plain.InteractiveCmd("/tmp/nb", "Initial instructions")
+	cmd := plain.InteractiveCmd("/tmp/nb", "Initial instructions", nil)
 	assert.Equal(t, "/bin/tool", cmd.Path)
 	assert.Equal(t, []string{"/bin/tool", "Initial instructions"}, cmd.Args)
 	assert.Equal(t, "/tmp/nb", cmd.Dir)
 
 	withArgs := Runner{Command: "/bin/tool", InteractiveArgs: []string{"chat", "-i"}}
-	cmd = withArgs.InteractiveCmd("/tmp/nb", "Initial instructions")
+	cmd = withArgs.InteractiveCmd("/tmp/nb", "Initial instructions", nil)
 	assert.Equal(t, []string{"/bin/tool", "chat", "-i", "Initial instructions"}, cmd.Args)
 }
 
@@ -187,7 +186,7 @@ echo '{"topic":"Architecture Review","source":"meeting","notes":[{"title":"API D
 
 func TestInteractiveCmdGuardsLeadingDash(t *testing.T) {
 	r := Runner{Command: "claude"}
-	cmd := r.InteractiveCmd(t.TempDir(), "--dangerously-skip-permissions")
+	cmd := r.InteractiveCmd(t.TempDir(), "--dangerously-skip-permissions", nil)
 	require.Len(t, cmd.Args, 2)
 	assert.False(t, strings.HasPrefix(cmd.Args[1], "-"))
 }
@@ -252,34 +251,12 @@ func TestRunNoteStopsWhenCancelled(t *testing.T) {
 	}
 }
 
-func TestInteractiveBanner(t *testing.T) {
-	got := InteractiveBanner("review", "projects/plan.md", "claude", 60)
-	lines := strings.Split(strings.TrimSuffix(got, "\n"), "\n")
-	require.Len(t, lines, 5)
-	assert.Contains(t, got, "para automation")
-	assert.Contains(t, got, "review")
-	assert.Contains(t, got, "Note: projects/plan.md")
-	assert.Contains(t, got, "Running claude. Exit it to return to para.")
-	for _, l := range lines {
-		assert.Equal(t, 60, ansi.StringWidth(l), "every line is the frame's width: %q", l)
-	}
-
-	narrow := InteractiveBanner("a-very-long-automation-name-that-cannot-fit-in-the-frame-at-all", "", "claude", 10)
-	for _, l := range strings.Split(strings.TrimSuffix(narrow, "\n"), "\n") {
-		assert.Equal(t, 30, ansi.StringWidth(l), "a narrow terminal gets the minimum width: %q", l)
-	}
-	assert.NotContains(t, narrow, "Note:", "no note line without a note")
-
-	wide := InteractiveBanner("x", "", "claude", 300)
-	assert.Equal(t, 72, ansi.StringWidth(strings.Split(wide, "\n")[0]))
-
-	clean := InteractiveBanner("bad\x1b[31mname\x07", "n\x1b]0;x\x07.md", "claude", 60)
-	assert.NotContains(t, clean, "\x1b")
-	assert.NotContains(t, clean, "\x07")
-}
-
-func TestTitleSequences(t *testing.T) {
-	set, restore := TitleSequences("review\x1b]0;pwned\x07")
-	assert.Equal(t, "\x1b[22;0t\x1b]0;para: review]0;pwned\x07", set, "the escape in the name is dropped, so it cannot end the title early")
-	assert.Equal(t, "\x1b[23;0t", restore)
+func TestInteractiveCmdExpandsPlaceholders(t *testing.T) {
+	r := Runner{Command: "/bin/tool", InteractiveArgs: []string{"--name", "para: {automation}", "--ref", "{note}", "{other}"}}
+	cmd := r.InteractiveCmd("/tmp/nb", "P", map[string]string{
+		"automation": "review\x1b]0;x\x07",
+		"note":       "projects/plan.md",
+	})
+	assert.Equal(t, []string{"/bin/tool", "--name", "para: review]0;x", "--ref", "projects/plan.md", "{other}", "P"}, cmd.Args,
+		"control characters are dropped and an unknown placeholder is left as written")
 }

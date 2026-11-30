@@ -17,6 +17,7 @@ import (
 	"github.com/tkilb/para/internal/digest"
 	"github.com/tkilb/para/internal/intake"
 	"github.com/tkilb/para/internal/store"
+	"github.com/tkilb/para/internal/textsafe"
 	"github.com/tkilb/para/internal/undo"
 )
 
@@ -145,14 +146,28 @@ func BuildImportPrompt(defaultPrompt, automationBody string) string {
 	return strings.TrimSpace(defaultPrompt) + "\n\nAdditional Automation Instructions:\n" + body
 }
 
+// expandVars replaces each {name} in arg by its value from vars, cleaned of
+// control characters so a file name cannot add escape sequences or lines.
+func expandVars(arg string, vars map[string]string) string {
+	for name, val := range vars {
+		arg = strings.ReplaceAll(arg, "{"+name+"}", textsafe.SingleLine(val))
+	}
+	return arg
+}
+
 // InteractiveCmd constructs an *exec.Cmd to run an interactive session in dir,
-// pre-fed with prompt as its last argument.
-func (r Runner) InteractiveCmd(dir, prompt string) *exec.Cmd {
+// pre-fed with prompt as its last argument. {name} placeholders in
+// InteractiveArgs are replaced from vars, such as the automation's name.
+func (r Runner) InteractiveCmd(dir, prompt string, vars map[string]string) *exec.Cmd {
 	// A prompt that starts with "-" would be parsed as a command-line flag.
 	if strings.HasPrefix(prompt, "-") {
 		prompt = "\n" + prompt
 	}
-	args := append(slices.Clone(r.InteractiveArgs), prompt)
+	args := make([]string, 0, len(r.InteractiveArgs)+1)
+	for _, a := range r.InteractiveArgs {
+		args = append(args, expandVars(a, vars))
+	}
+	args = append(args, prompt)
 	cmd := exec.Command(r.Command, args...)
 	cmd.Dir = dir
 	return cmd

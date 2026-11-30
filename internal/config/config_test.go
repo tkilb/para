@@ -92,7 +92,7 @@ func TestParse(t *testing.T) {
 			if tt.want.Automations.Agent.Command == "" {
 				tt.want.Automations = Automations{Agent: AutomationsAgent{
 					Command: "claude", Args: []string{"-p", "--tools", "", "--disable-slash-commands"},
-					PromptOnStdin: true, Timeout: 5 * time.Minute,
+					PromptOnStdin: true, InteractiveArgs: []string{"--name", "para: {automation}"}, Timeout: 5 * time.Minute,
 				}}
 			}
 			assert.Equal(t, tt.want, got)

@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -122,43 +120,12 @@ func (m model) runInteractiveAutomation(s automations.Automation) (model, tea.Cm
 	}
 
 	prompt := automations.BuildInteractivePrompt(s, noteRel, noteContent)
-	cmd := m.agent.InteractiveCmd(m.notebookPath(), prompt)
-
-	setTitle, restoreTitle := automations.TitleSequences(s.Name)
-	run := &bannerExec{
-		cmd:  cmd,
-		pre:  setTitle + automations.InteractiveBanner(s.Name, noteRel, m.agent.Name, m.width),
-		post: restoreTitle,
-	}
+	cmd := m.agent.InteractiveCmd(m.notebookPath(), prompt, map[string]string{"automation": s.Name, "note": noteRel})
 
 	m = m.saveOrWarn()
-	return m, tea.Exec(run, func(err error) tea.Msg {
+	return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
 		return automationInteractiveDoneMsg{err: err}
 	})
-}
-
-// bannerExec runs cmd like tea.ExecProcess does, but writes pre to the terminal
-// first and post when the command ends. The banner and window title tell the
-// user this AI session belongs to para.
-type bannerExec struct {
-	cmd       *exec.Cmd
-	pre, post string
-	out       io.Writer
-}
-
-func (b *bannerExec) SetStdin(r io.Reader)  { b.cmd.Stdin = r }
-func (b *bannerExec) SetStderr(w io.Writer) { b.cmd.Stderr = w }
-func (b *bannerExec) SetStdout(w io.Writer) {
-	b.cmd.Stdout = w
-	b.out = w
-}
-
-func (b *bannerExec) Run() error {
-	if b.out != nil {
-		_, _ = io.WriteString(b.out, b.pre)
-		defer func() { _, _ = io.WriteString(b.out, b.post) }()
-	}
-	return b.cmd.Run()
 }
 
 // finishAutomationInteractive handles terminal handover return.

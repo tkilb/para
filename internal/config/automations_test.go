@@ -11,10 +11,11 @@ import (
 func TestParseAutomationsDefaults(t *testing.T) {
 	const nb = "notebooks:\n  - /tmp\n"
 	want := AutomationsAgent{
-		Command:       "claude",
-		Args:          []string{"-p", "--tools", "", "--disable-slash-commands"},
-		PromptOnStdin: true,
-		Timeout:       5 * time.Minute,
+		Command:         "claude",
+		Args:            []string{"-p", "--tools", "", "--disable-slash-commands"},
+		PromptOnStdin:   true,
+		InteractiveArgs: []string{"--name", "para: {automation}"},
+		Timeout:         5 * time.Minute,
 	}
 	for _, in := range []string{nb, nb + "automations:\n", nb + "automations: {}\n", nb + "automations:\n  agent: {}\n"} {
 		cfg, err := Parse([]byte(in), t.TempDir())
@@ -33,6 +34,13 @@ func TestParseAutomationsAgent(t *testing.T) {
 			assert.Equal(t, "/opt/bin/claude", a.Command)
 			assert.True(t, a.PromptOnStdin)
 			assert.Equal(t, []string{"-p", "--tools", "", "--disable-slash-commands"}, a.Args)
+			assert.Equal(t, []string{"--name", "para: {automation}"}, a.InteractiveArgs)
+		}},
+		{"claude with its own interactive arguments", "automations:\n  agent:\n    interactive_args: [--verbose]\n", func(t *testing.T, a AutomationsAgent) {
+			assert.Equal(t, []string{"--verbose"}, a.InteractiveArgs)
+		}},
+		{"claude with no interactive arguments", "automations:\n  agent:\n    interactive_args: []\n", func(t *testing.T, a AutomationsAgent) {
+			assert.Empty(t, a.InteractiveArgs)
 		}},
 		{"other tool with arguments, prompt as an argument", "automations:\n  agent:\n    command: mytool\n    args: [--print, --no-tools]\n", func(t *testing.T, a AutomationsAgent) {
 			assert.Equal(t, []string{"--print", "--no-tools"}, a.Args)
