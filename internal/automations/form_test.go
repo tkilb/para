@@ -230,3 +230,53 @@ func TestCheckValuesAfter(t *testing.T) {
 		})
 	}
 }
+
+func TestDerivedDateValues(t *testing.T) {
+	tests := []struct {
+		date, year, quarter string
+	}{
+		{"2026-01-01", "2026", "2026-Q1"},
+		{"2026-03-31", "2026", "2026-Q1"},
+		{"2026-04-01", "2026", "2026-Q2"},
+		{"2026-06-30", "2026", "2026-Q2"},
+		{"2026-07-15", "2026", "2026-Q3"},
+		{"2026-10-01", "2026", "2026-Q4"},
+		{"2026-12-31", "2026", "2026-Q4"},
+	}
+	spec := FormSpec{
+		Filename: "W {{when_quarter}}",
+		Tags:     []string{"win", "{{when_year}}", "{{when_quarter}}"},
+		Fields:   []Field{{Name: "when", Type: TypeDate, Required: true}, {Name: "note"}},
+	}
+	require.NoError(t, spec.Validate())
+	for _, tt := range tests {
+		t.Run(tt.date, func(t *testing.T) {
+			vals, err := spec.CheckValues(map[string]string{"when": tt.date})
+			require.NoError(t, err)
+			assert.Equal(t, tt.year, vals["when_year"])
+			assert.Equal(t, tt.quarter, vals["when_quarter"])
+			assert.Equal(t, []string{"win", tt.year, tt.quarter}, spec.NoteTags(vals))
+			assert.Equal(t, "W "+tt.quarter, mustName(t, spec, vals))
+		})
+	}
+
+	t.Run("a blank date gives blank values and its tags are dropped", func(t *testing.T) {
+		optional := FormSpec{
+			Filename: "x", Tags: []string{"win", "{{when_year}}", "{{when_quarter}}"},
+			Fields: []Field{{Name: "when", Type: TypeDate}},
+		}
+		vals, err := optional.CheckValues(map[string]string{})
+		require.NoError(t, err)
+		assert.Equal(t, "", vals["when_year"])
+		assert.Equal(t, []string{"win"}, optional.NoteTags(vals))
+	})
+	t.Run("non-date fields get none", func(t *testing.T) {
+		vals, err := spec.CheckValues(map[string]string{"when": "2026-05-05", "note": "2026-05-05"})
+		require.NoError(t, err)
+		assert.NotContains(t, vals, "note_year")
+	})
+	t.Run("a field named like a derived value is refused", func(t *testing.T) {
+		clash := FormSpec{Filename: "x", Fields: []Field{{Name: "when", Type: TypeDate}, {Name: "when_year"}}}
+		assert.ErrorIs(t, clash.Validate(), ErrBadField)
+	})
+}

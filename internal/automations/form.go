@@ -109,11 +109,49 @@ func (f *FormSpec) Validate() error {
 	if err := f.validateAfter(); err != nil {
 		return err
 	}
+	if err := f.validateDerived(); err != nil {
+		return err
+	}
 	if strings.TrimSpace(f.Filename) == "" {
 		return ErrNoFilename
 	}
 	if _, err := CleanDest(f.Dest); err != nil {
 		return err
+	}
+	return nil
+}
+
+// Suffixes of the values a date field provides besides its own: name_year
+// (2026) and name_quarter (2026-Q4), by calendar quarter.
+const (
+	yearSuffix    = "_year"
+	quarterSuffix = "_quarter"
+)
+
+// derivedDateValues returns the year and quarter of a YYYY-MM-DD date, or
+// false when text is not a date.
+func derivedDateValues(text string) (year, quarter string, ok bool) {
+	d, err := time.Parse(dateFormat, text)
+	if err != nil {
+		return "", "", false
+	}
+	year = strconv.Itoa(d.Year())
+	return year, fmt.Sprintf("%s-Q%d", year, (int(d.Month())-1)/3+1), true
+}
+
+// validateDerived checks that no field is named like a value a date field
+// provides, such as start_year for a date field named start.
+func (f *FormSpec) validateDerived() error {
+	taken := map[string]string{}
+	for _, fl := range f.Fields {
+		if fl.Type == TypeDate {
+			taken[fl.Name+yearSuffix], taken[fl.Name+quarterSuffix] = fl.Name, fl.Name
+		}
+	}
+	for _, fl := range f.Fields {
+		if owner, clash := taken[fl.Name]; clash {
+			return fmt.Errorf("%w: %q is the year or quarter of date field %q", ErrBadField, fl.Name, owner)
+		}
 	}
 	return nil
 }
@@ -198,6 +236,15 @@ func (f FormSpec) CheckValues(in map[string]string) (map[string]string, error) {
 			}
 		}
 		out[fl.Name] = v
+	}
+	for _, fl := range f.Fields {
+		if fl.Type != TypeDate {
+			continue
+		}
+		// A blank date gives blank values, so a {{name_year}} tag is dropped
+		// instead of staying as written.
+		year, quarter, _ := derivedDateValues(out[fl.Name])
+		out[fl.Name+yearSuffix], out[fl.Name+quarterSuffix] = year, quarter
 	}
 	for _, fl := range f.Fields {
 		other := f.fieldTitle(fl.After)
