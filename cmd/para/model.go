@@ -180,15 +180,17 @@ type model struct {
 	bundle    []string
 	bundleTab int
 
-	store        store.Store
-	focus        panelID
-	para         para.Model
-	content      content.Model
-	info         info.Model
-	related      related.Model
-	skills       skillsui.Model
-	agent        skills.Agent
-	agentPath    string
+	store   store.Store
+	focus   panelID
+	para    para.Model
+	content content.Model
+	info    info.Model
+	related related.Model
+	skills  skillsui.Model
+	// agent runs note, import and interactive skills; agentErr says why it is
+	// not available, such as a command that is not on the PATH.
+	agent        skills.Runner
+	agentErr     error
 	skillRunning int
 	skillLabel   string
 	// markArmed is set by a first m in PARA: a second m, as the very next
@@ -301,11 +303,10 @@ type shownNote struct {
 }
 
 func initialModel(s store.Store) model {
-	agent, agentPath, _ := skills.DetectAgent()
 	return model{
 		imageClip: attach.NewClipboard(), imageProto: imgpreview.Detect(os.Getenv),
 		store: s, focus: panelPARA, para: para.New(s),
-		content: content.New(), info: info.New(), related: related.New(), title: title.New(), skills: skillsui.New(), agent: agent, agentPath: agentPath, history: &undo.Stack{}, purged: map[string]bool{},
+		content: content.New(), info: info.New(), related: related.New(), title: title.New(), skills: skillsui.New(), history: &undo.Stack{}, purged: map[string]bool{},
 		syncGate: gitsync.NewGate(syncDebounce), helpSearch: helppopup.NoSearch, sources: config.DefaultSources, writeClipboard: clipboard.WriteAll, fetcher: clip.NewFetcher(), openURL: browser.Open, openFile: browser.OpenFile,
 	}
 }
@@ -848,4 +849,14 @@ func (m model) View() string {
 	grid := lipgloss.JoinHorizontal(lipgloss.Top, left, right)
 	view := lipgloss.JoinVertical(lipgloss.Left, grid, ansi.Truncate(m.statusLine(), m.width, "…"))
 	return m.overlayModals(view)
+}
+
+// withSkillsAgent sets the AI command that runs skills. A command that is not
+// on the PATH is not an error here: it is reported when a skill needs it.
+func (m model) withSkillsAgent(cfg config.SkillsAgent) model {
+	m.agent, m.agentErr = skills.NewRunner(cfg)
+	if m.agentErr != nil {
+		m.agent = skills.Runner{Name: ""}
+	}
+	return m
 }

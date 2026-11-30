@@ -167,10 +167,10 @@ func (m model) runImportWithPrompt(label string, rerun bool, customPrompt string
 	m.importing++
 	m.importLabel = label
 	st, cfg, sources, kind := m.store, m.digest, m.sources, digest.ImportKind()
-	agent, agentPath := m.agent, m.agentPath
+	agent, agentErr := m.agent, m.agentErr
 	return m, func() tea.Msg {
 		ctx := context.Background()
-		dg, err := newDigesterWithPrompt(cfg, sources, customPrompt, agent, agentPath)
+		dg, err := newDigesterWithPrompt(cfg, sources, customPrompt, agent, agentErr)
 		if err != nil {
 			return importDoneMsg{store: st, rerun: rerun, err: err, early: true}
 		}
@@ -183,10 +183,10 @@ func (m model) runImportWithPrompt(label string, rerun bool, customPrompt string
 // pass over the source and the merge prompt to combine the parts of a large
 // one. A prompt is the one built into para unless the config names a file.
 func newDigester(cfg config.Digest, sources []string) (digest.Digester, error) {
-	return newDigesterWithPrompt(cfg, sources, "", skills.AgentNone, "")
+	return newDigesterWithPrompt(cfg, sources, "", skills.Runner{}, nil)
 }
 
-func newDigesterWithPrompt(cfg config.Digest, sources []string, customPrompt string, agent skills.Agent, agentPath string) (digest.Digester, error) {
+func newDigesterWithPrompt(cfg config.Digest, sources []string, customPrompt string, agent skills.Runner, agentErr error) (digest.Digester, error) {
 	prompt, err := digest.ResolvePrompt(cfg.Prompt, digest.DefaultPrompt)
 	if err != nil {
 		return nil, fmt.Errorf("the import prompt: %w", err)
@@ -198,8 +198,12 @@ func newDigesterWithPrompt(cfg config.Digest, sources []string, customPrompt str
 	if err != nil {
 		return nil, fmt.Errorf("the merge prompt: %w", err)
 	}
-	if cfg.Command == "claude" && agent == skills.AgentAGY && agentPath != "" {
-		part := skills.AGYDigester{BinPath: agentPath, Timeout: cfg.Timeout, Prompt: prompt, Sources: sources}
+	if strings.TrimSpace(customPrompt) != "" {
+		// An import skill runs through the skills agent, whatever tool it is.
+		if agentErr != nil {
+			return nil, agentErr
+		}
+		part := skills.AgentDigester{Runner: agent, Prompt: prompt, Sources: sources}
 		merge := part
 		merge.Prompt = mergePrompt
 		return digest.Chunked{Part: part, Merge: merge}, nil

@@ -32,7 +32,7 @@ func (m Model) View(outerWidth, outerHeight int, focused bool) string {
 
 	if height <= 1 || !focused {
 		var line string
-		agentName := string(m.agent)
+		agentName := m.agentName
 		if agentName == "" {
 			agentName = "no agent"
 		}

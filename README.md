@@ -42,6 +42,9 @@ ui:
   mouse: true       # optional, default true
 digest:             # optional: the agentic import (see Importing with an agent)
   enabled: true     # off by default
+skills:             # optional: the AI command that runs skills (see Form skills)
+  agent:
+    command: claude # any command-line AI tool; default claude
 sources:            # optional: the sources the Add Note form offers
   - adhoc
   - meeting
@@ -172,6 +175,20 @@ PTO {{type}} from {{start}}.
 ```
 
 `{{field}}` is replaced by the answer, and `{{#if field}}text{{/if}}` keeps its text only when the answer is not blank. Any other `{{word}}` stays as written. A date field may set `after: start` (another date field's name) so that, when both are filled, it cannot be earlier than that field. A `textarea` field is a taller box where enter starts a new line (`ctrl+s` saves). On a date field, `ctrl+d` opens a calendar (arrows move the day, `[` and `]` the month, `t` is today, enter picks, esc closes); it does nothing on other fields. A taken file name gets a number (`PTO 2026-12-24 2.md`), `u` undoes the new note, and the note has no kind.
+
+**The skills agent.** Note skills (`mode: note`), import skills (`mode: import`) and interactive skills (`mode: interactive`) run the command in `skills.agent`. Para holds no tool-specific flags except the default for `claude`, which is `-p --tools "" --disable-slash-commands` with the prompt on stdin. For any other command, list the arguments yourself:
+
+```yaml
+skills:
+  agent:
+    command: mytool                 # a name on the PATH or a path
+    args: [--print, --no-tools]     # required for a command other than claude: make it answer once and exit
+    prompt: arg                     # stdin or arg (default arg for a command other than claude); {prompt} in args marks where an arg prompt goes, else it is added last
+    interactive_args: [chat, -i]    # before the prompt for an interactive skill; default none
+    timeout: 5m                     # 1s to 1h, default 5m
+```
+
+A note's text is untrusted, so choose `args` that keep the tool from reading or writing files and running commands; para cannot check that for a tool it does not know. If the command is not on the PATH, those skills show a warning that names it. An import skill asks the agent to reply with JSON in a schema given in the prompt. The plain `I` import still uses the `digest` section.
 
 In every picker, type to narrow the list (words separated by spaces must all match), move with `↑`/`↓`, page with `pgup`/`pgdown` or `ctrl+u`/`ctrl+d`, choose with `enter`, cancel with `esc`.
 

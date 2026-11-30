@@ -9,9 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/tkilb/para/internal/config"
 	"github.com/tkilb/para/internal/digest"
 	"github.com/tkilb/para/internal/intake"
 	"github.com/tkilb/para/internal/store"
@@ -40,23 +42,44 @@ type NoteResult struct {
 	Action undo.Action
 }
 
-// Runner manages the invocation of detected agents with skills.
+// ErrNoAgentFound is returned when the configured skills command is not on PATH.
+var ErrNoAgentFound = errors.New("the skills agent command was not found on PATH")
+
+// promptPlaceholder in Runner.Args is replaced by the prompt.
+const promptPlaceholder = "{prompt}"
+
+// Runner runs the configured AI command: once, in print mode, for note and
+// import skills, or as an interactive session. It knows no tool by name; the
+// arguments come from the skills.agent config.
 type Runner struct {
-	Agent   Agent
-	BinPath string
-	Timeout time.Duration
+	// Name is the command's name, for display.
+	Name string
+	// Command is the executable to run.
+	Command string
+	// Args make the command answer once and exit; see config.SkillsAgent.
+	Args            []string
+	PromptOnStdin   bool
+	InteractiveArgs []string
+	Timeout         time.Duration
 }
 
-// NewRunner creates a Runner with the detected agent.
-func NewRunner() (Runner, error) {
-	agent, path, err := DetectAgent()
+// NewRunner builds a Runner from the config, finding the command on PATH.
+func NewRunner(cfg config.SkillsAgent) (Runner, error) {
+	path, err := exec.LookPath(cfg.Command)
 	if err != nil {
-		return Runner{}, err
+		return Runner{}, fmt.Errorf("%w: %s (set skills.agent.command in the config file)", ErrNoAgentFound, cfg.Command)
+	}
+	timeout := cfg.Timeout
+	if timeout <= 0 {
+		timeout = defaultTimeout
 	}
 	return Runner{
-		Agent:   agent,
-		BinPath: path,
-		Timeout: defaultTimeout,
+		Name:            filepath.Base(cfg.Command),
+		Command:         path,
+		Args:            cfg.Args,
+		PromptOnStdin:   cfg.PromptOnStdin,
+		InteractiveArgs: cfg.InteractiveArgs,
+		Timeout:         timeout,
 	}, nil
 }
 
@@ -113,44 +136,95 @@ func BuildImportPrompt(defaultPrompt, skillBody string) string {
 }
 
 // InteractiveCmd constructs an *exec.Cmd to run an interactive session in dir,
-// pre-fed with prompt instructions.
+// pre-fed with prompt as its last argument.
 func (r Runner) InteractiveCmd(dir, prompt string) *exec.Cmd {
-	// A prompt that starts with "-" would be parsed as a CLI flag.
+	// A prompt that starts with "-" would be parsed as a command-line flag.
 	if strings.HasPrefix(prompt, "-") {
 		prompt = "\n" + prompt
 	}
-	var cmd *exec.Cmd
-	switch r.Agent {
-	case AgentAGY:
-		// agy -i "<prompt>" starts interactive session with the prompt
-		cmd = exec.Command(r.BinPath, "-i", prompt)
-	case AgentClaude:
-		// claude "<prompt>" starts interactive session with the initial prompt
-		cmd = exec.Command(r.BinPath, prompt)
-	default:
-		cmd = exec.Command(r.BinPath, prompt)
-	}
+	args := append(slices.Clone(r.InteractiveArgs), prompt)
+	cmd := exec.Command(r.Command, args...)
 	cmd.Dir = dir
 	return cmd
 }
 
-// promptOnStdin reports whether the prompt is sent on stdin rather than as an
-// argument, so a large note does not hit the operating system's limit on the
-// size of an argument. Only claude is known to read it that way.
-func (r Runner) promptOnStdin() bool { return r.Agent == AgentClaude }
-
-// NonInteractiveArgs returns the CLI arguments for running a single turn in
-// print mode. When promptOnStdin is true the prompt is left out.
-func (r Runner) NonInteractiveArgs(prompt string) []string {
-	switch r.Agent {
-	case AgentAGY:
-		return []string{"-p", prompt, "--disable-slash-commands"}
-	case AgentClaude:
-		return []string{"-p", "--tools", "", "--disable-slash-commands"}
-	default:
-		return []string{"-p", prompt}
+// printArgs returns the arguments for a single print-mode turn and whether the
+// prompt goes on stdin. An argument of {prompt} takes the prompt; otherwise the
+// prompt is the last argument unless PromptOnStdin is set.
+func (r Runner) printArgs(prompt string) (args []string, onStdin bool) {
+	args = slices.Clone(r.Args)
+	placed := false
+	for i, a := range args {
+		if a == promptPlaceholder {
+			args[i], placed = prompt, true
+		}
 	}
+	if placed {
+		return args, false
+	}
+	if r.PromptOnStdin {
+		return args, true
+	}
+	return append(args, prompt), false
 }
+
+// errAgentTimeout reports that the command ran past the timeout.
+var errAgentTimeout = errors.New("agent timed out")
+
+// runPrint runs the command once in an empty temporary directory and returns
+// its output. A cancelled ctx returns ctx.Err(); the other failures are
+// errAgentTimeout, ErrOutputTooLarge and a *runError for a command that failed.
+func (r Runner) runPrint(ctx context.Context, fallbackDir, prompt string) (string, error) {
+	timeout := r.Timeout
+	if timeout <= 0 {
+		timeout = defaultTimeout
+	}
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	args, onStdin := r.printArgs(prompt)
+	cmd := exec.CommandContext(runCtx, r.Command, args...)
+	cmd.WaitDelay = killGrace
+	if onStdin {
+		cmd.Stdin = strings.NewReader(prompt)
+	}
+	if tmpDir, err := os.MkdirTemp("", "para-skill-"); err == nil {
+		defer os.RemoveAll(tmpDir)
+		cmd.Dir = tmpDir
+	} else {
+		cmd.Dir = fallbackDir
+	}
+
+	var stdout, stderr limitedBuffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	runErr := cmd.Run()
+	switch {
+	case ctx.Err() != nil:
+		return "", ctx.Err()
+	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+		return "", errAgentTimeout
+	case stdout.over:
+		return "", ErrOutputTooLarge
+	case runErr != nil:
+		return "", &runError{stderr: strings.TrimSpace(stderr.buf.String()), err: runErr}
+	}
+	return stdout.buf.String(), nil
+}
+
+// runError is a command that started but failed, with what it wrote to stderr.
+type runError struct {
+	stderr string
+	err    error
+}
+
+func (e *runError) Error() string {
+	if e.stderr != "" {
+		return fmt.Sprintf("agent error: %s (%v)", e.stderr, e.err)
+	}
+	return fmt.Sprintf("agent failed: %v", e.err)
+}
+
+func (e *runError) Unwrap() error { return e.err }
 
 // RunNote executes the skill non-interactively against a note, and writes the result
 // to a new note with a datetime suffix in the same folder as the original note.
@@ -168,51 +242,15 @@ func (r Runner) RunNoteInStore(ctx context.Context, st store.Store, notebookRoot
 	}
 	prompt := BuildPrompt(s, filepath.Base(relNotePath), noteContent)
 
-	timeout := r.Timeout
-	if timeout <= 0 {
-		timeout = defaultTimeout
+	out, err := r.runPrint(ctx, notebookRoot, prompt)
+	if errors.Is(err, errAgentTimeout) {
+		return NoteResult{}, fmt.Errorf("%w after %s", err, r.Timeout)
 	}
-	runCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
-	args := r.NonInteractiveArgs(prompt)
-	cmd := exec.CommandContext(runCtx, r.BinPath, args...)
-	cmd.WaitDelay = killGrace
-	if r.promptOnStdin() {
-		cmd.Stdin = strings.NewReader(prompt)
+	if err != nil {
+		return NoteResult{}, err
 	}
 
-	tmpDir, err := os.MkdirTemp("", "para-skill-")
-	if err == nil {
-		defer os.RemoveAll(tmpDir)
-		cmd.Dir = tmpDir
-	} else {
-		cmd.Dir = notebookRoot
-	}
-
-	var stdout, stderr limitedBuffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	runErr := cmd.Run()
-	if ctx.Err() != nil {
-		return NoteResult{}, ctx.Err()
-	}
-	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		return NoteResult{}, fmt.Errorf("agent timed out: %w", runCtx.Err())
-	}
-	if stdout.over {
-		return NoteResult{}, ErrOutputTooLarge
-	}
-	if runErr != nil {
-		errMsg := strings.TrimSpace(stderr.buf.String())
-		if errMsg != "" {
-			return NoteResult{}, fmt.Errorf("agent error: %s (%w)", errMsg, runErr)
-		}
-		return NoteResult{}, fmt.Errorf("agent failed: %w", runErr)
-	}
-
-	resultText := stripOuterMarkdownFence(strings.TrimSpace(stdout.buf.String()))
+	resultText := stripOuterMarkdownFence(strings.TrimSpace(out))
 	if resultText == "" {
 		return NoteResult{}, errors.New("agent returned empty response")
 	}
@@ -296,56 +334,42 @@ func stripOuterMarkdownFence(s string) string {
 	return s
 }
 
-// AGYDigester is a digest.Digester that runs the agy CLI in print mode inside
-// an isolated temporary directory and parses the resulting JSON via digest.Parse.
-type AGYDigester struct {
-	BinPath string
-	Timeout time.Duration
+// AgentDigester is a digest.Digester that runs the configured skills agent in
+// print mode and parses its JSON answer with digest.Parse. The agent is told the
+// answer's schema in the prompt, since para knows no tool's schema flag.
+type AgentDigester struct {
+	Runner  Runner
 	Prompt  string
 	Sources []string
 }
 
-// Digest runs the agy CLI over source and returns its checked answer.
-func (d AGYDigester) Digest(ctx context.Context, source string) (digest.Digest, error) {
-	if strings.TrimSpace(d.BinPath) == "" || strings.TrimSpace(d.Prompt) == "" || d.Timeout <= 0 {
+// Digest runs the agent over source and returns its checked answer.
+func (d AgentDigester) Digest(ctx context.Context, source string) (digest.Digest, error) {
+	if strings.TrimSpace(d.Runner.Command) == "" || strings.TrimSpace(d.Prompt) == "" {
 		return digest.Digest{}, digest.ErrBadSettings
 	}
 	if strings.TrimSpace(source) == "" {
 		return digest.Digest{}, digest.ErrEmptySource
 	}
-	dir, err := os.MkdirTemp("", "para-digest-")
-	if err != nil {
-		return digest.Digest{}, fmt.Errorf("%w: no temporary directory", digest.ErrBackendFailed)
-	}
-	defer os.RemoveAll(dir)
-
-	runCtx, cancel := context.WithTimeout(ctx, d.Timeout)
-	defer cancel()
-
-	fullPrompt := d.Prompt + "\n\n---\nSource:\n---\n" + source
-	cmd := exec.CommandContext(runCtx, d.BinPath, "-p", fullPrompt, "--disable-slash-commands", "--json-schema", digest.Schema)
-	cmd.Dir = dir
-	cmd.WaitDelay = killGrace
-	var stdout limitedBuffer
-	cmd.Stdout = &stdout
-
-	runErr := cmd.Run()
+	prompt := d.Prompt + "\n\nReply with only JSON that matches this schema:\n" + digest.Schema +
+		"\n\n---\nSource:\n---\n" + source
+	out, err := d.Runner.runPrint(ctx, "", prompt)
+	var failed *runError
 	switch {
-	case ctx.Err() != nil:
-		return digest.Digest{}, ctx.Err()
-	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+	case errors.Is(err, errAgentTimeout):
 		return digest.Digest{}, digest.ErrTimeout
-	case stdout.over:
+	case errors.Is(err, ErrOutputTooLarge):
 		return digest.Digest{}, digest.ErrTooLarge
-	case runErr != nil:
+	case errors.As(err, &failed):
 		var exit *exec.ExitError
-		if errors.As(runErr, &exit) {
+		if errors.As(failed.err, &exit) {
 			return digest.Digest{}, fmt.Errorf("%w (exit %d)", digest.ErrBackendFailed, exit.ExitCode())
 		}
 		return digest.Digest{}, digest.ErrBackendMissing
+	case err != nil:
+		return digest.Digest{}, err
 	}
-
-	raw := strings.TrimSpace(stripOuterMarkdownFence(strings.TrimSpace(stdout.buf.String())))
+	raw := strings.TrimSpace(stripOuterMarkdownFence(strings.TrimSpace(out)))
 	if raw == "" {
 		return digest.Digest{}, digest.ErrNoOutput
 	}
@@ -353,7 +377,7 @@ func (d AGYDigester) Digest(ctx context.Context, source string) (digest.Digest, 
 }
 
 // Merge implements digest.Merger by marshaling partial digests and running Digest.
-func (d AGYDigester) Merge(ctx context.Context, parts []digest.Digest) (digest.Digest, error) {
+func (d AgentDigester) Merge(ctx context.Context, parts []digest.Digest) (digest.Digest, error) {
 	data, err := digest.MarshalParts(parts)
 	if err != nil {
 		return digest.Digest{}, fmt.Errorf("%w: encode the parts", digest.ErrBackendFailed)

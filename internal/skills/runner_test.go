@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tkilb/para/internal/config"
 	"github.com/tkilb/para/internal/store"
 )
 
@@ -45,23 +46,51 @@ func TestBuildImportPrompt(t *testing.T) {
 }
 
 func TestInteractiveCmd(t *testing.T) {
-	rClaude := Runner{
-		Agent:   AgentClaude,
-		BinPath: "/bin/claude",
-	}
-	cmdClaude := rClaude.InteractiveCmd("/tmp/nb", "Initial instructions")
-	assert.Equal(t, "/bin/claude", cmdClaude.Path)
-	assert.Equal(t, []string{"/bin/claude", "Initial instructions"}, cmdClaude.Args)
-	assert.Equal(t, "/tmp/nb", cmdClaude.Dir)
+	plain := Runner{Command: "/bin/tool"}
+	cmd := plain.InteractiveCmd("/tmp/nb", "Initial instructions")
+	assert.Equal(t, "/bin/tool", cmd.Path)
+	assert.Equal(t, []string{"/bin/tool", "Initial instructions"}, cmd.Args)
+	assert.Equal(t, "/tmp/nb", cmd.Dir)
 
-	rAGY := Runner{
-		Agent:   AgentAGY,
-		BinPath: "/bin/agy",
+	withArgs := Runner{Command: "/bin/tool", InteractiveArgs: []string{"chat", "-i"}}
+	cmd = withArgs.InteractiveCmd("/tmp/nb", "Initial instructions")
+	assert.Equal(t, []string{"/bin/tool", "chat", "-i", "Initial instructions"}, cmd.Args)
+}
+
+func TestPrintArgs(t *testing.T) {
+	tests := []struct {
+		name        string
+		r           Runner
+		wantArgs    []string
+		wantOnStdin bool
+	}{
+		{"prompt as last argument", Runner{Args: []string{"--print"}}, []string{"--print", "P"}, false},
+		{"placeholder", Runner{Args: []string{"--ask", "{prompt}", "--quiet"}}, []string{"--ask", "P", "--quiet"}, false},
+		{"stdin", Runner{Args: []string{"-p"}, PromptOnStdin: true}, []string{"-p"}, true},
+		{"placeholder wins over stdin", Runner{Args: []string{"{prompt}"}, PromptOnStdin: true}, []string{"P"}, false},
 	}
-	cmdAGY := rAGY.InteractiveCmd("/tmp/nb", "Initial instructions")
-	assert.Equal(t, "/bin/agy", cmdAGY.Path)
-	assert.Equal(t, []string{"/bin/agy", "-i", "Initial instructions"}, cmdAGY.Args)
-	assert.Equal(t, "/tmp/nb", cmdAGY.Dir)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args, onStdin := tt.r.printArgs("P")
+			assert.Equal(t, tt.wantArgs, args)
+			assert.Equal(t, tt.wantOnStdin, onStdin)
+			assert.NotSame(t, &tt.r.Args, &args, "the configured arguments are not changed")
+		})
+	}
+}
+
+func TestNewRunnerNeedsTheCommand(t *testing.T) {
+	_, err := NewRunner(config.SkillsAgent{Command: "para-no-such-command-xyz"})
+	require.ErrorIs(t, err, ErrNoAgentFound)
+
+	dir := t.TempDir()
+	script := filepath.Join(dir, "tool.sh")
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\n"), 0o755))
+	r, err := NewRunner(config.SkillsAgent{Command: script, Args: []string{"-p"}, PromptOnStdin: true})
+	require.NoError(t, err)
+	assert.Equal(t, "tool.sh", r.Name)
+	assert.Equal(t, script, r.Command)
+	assert.Equal(t, defaultTimeout, r.Timeout)
 }
 
 func TestRunNoteInStoreWithUndoAndCollision(t *testing.T) {
@@ -74,8 +103,8 @@ func TestRunNoteInStoreWithUndoAndCollision(t *testing.T) {
 	require.NoError(t, os.WriteFile(scriptPath, []byte(scriptContent), 0o755))
 
 	runner := Runner{
-		Agent:   AgentClaude,
-		BinPath: scriptPath,
+		Command: scriptPath,
+		Args:    []string{"-p"},
 		Timeout: 5 * time.Second,
 	}
 
@@ -133,17 +162,16 @@ people: [Alice B.]
 	assert.NoFileExists(t, filepath.Join(tempDir, res2.Rel))
 }
 
-func TestAGYDigester(t *testing.T) {
+func TestAgentDigester(t *testing.T) {
 	tempDir := t.TempDir()
-	scriptPath := filepath.Join(tempDir, "mock-agy.sh")
+	scriptPath := filepath.Join(tempDir, "mock-agent.sh")
 	scriptContent := `#!/bin/sh
 echo '{"topic":"Architecture Review","source":"meeting","notes":[{"title":"API Design","body":"Use REST.","tags":["api"]}],"actions":[],"facts":[],"conclusions":[],"people":["Tyler K."]}'
 `
 	require.NoError(t, os.WriteFile(scriptPath, []byte(scriptContent), 0o755))
 
-	d := AGYDigester{
-		BinPath: scriptPath,
-		Timeout: 5 * time.Second,
+	d := AgentDigester{
+		Runner:  Runner{Command: scriptPath, Timeout: 5 * time.Second},
 		Prompt:  "Import prompt",
 		Sources: []string{"adhoc", "meeting"},
 	}
@@ -157,7 +185,7 @@ echo '{"topic":"Architecture Review","source":"meeting","notes":[{"title":"API D
 }
 
 func TestInteractiveCmdGuardsLeadingDash(t *testing.T) {
-	r := Runner{Agent: AgentClaude, BinPath: "claude"}
+	r := Runner{Command: "claude"}
 	cmd := r.InteractiveCmd(t.TempDir(), "--dangerously-skip-permissions")
 	require.Len(t, cmd.Args, 2)
 	assert.False(t, strings.HasPrefix(cmd.Args[1], "-"))
@@ -172,7 +200,7 @@ func TestRunNoteSendsClaudePromptOnStdin(t *testing.T) {
 	scriptPath := filepath.Join(tempDir, "mock-agent.sh")
 	require.NoError(t, os.WriteFile(scriptPath, []byte(script), 0o755))
 
-	runner := Runner{Agent: AgentClaude, BinPath: scriptPath, Timeout: 10 * time.Second}
+	runner := Runner{Command: scriptPath, Args: []string{"-p", "--tools", ""}, PromptOnStdin: true, Timeout: 10 * time.Second}
 	// A note far larger than one argument may be on Linux (128 KiB).
 	big := strings.Repeat("0123456789abcdef", 32*1024) // 512 KiB
 	s := Skill{Name: "echo", Mode: ModeNote, Body: "Echo this"}

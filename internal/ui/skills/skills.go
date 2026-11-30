@@ -134,7 +134,7 @@ type Effect struct {
 type Model struct {
 	store        store.Store
 	notebookRoot string
-	agent        skills.Agent
+	agentName    string
 	skills       []skills.Skill
 	loadErr      error
 	cursor       int
@@ -153,13 +153,13 @@ func New() Model {
 	return Model{innerRows: defaultInnerRows}
 }
 
-// SetNotebook updates the notebook root, store, and agent, reloading skills from disk.
+// SetNotebook updates the notebook root, store, and agent name (for display), reloading skills from disk.
 // The yank/cut clipboard buffer is preserved across notebook switches so skills can
 // be copied or moved between notebooks.
-func (m Model) SetNotebook(st store.Store, root string, agent skills.Agent) Model {
+func (m Model) SetNotebook(st store.Store, root, agentName string) Model {
 	m.store = st
 	m.notebookRoot = root
-	m.agent = agent
+	m.agentName = agentName
 	m.cursor = 0
 	m.top = 0
 	m.keep = ""

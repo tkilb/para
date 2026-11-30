@@ -103,10 +103,10 @@ func (m model) executeSkill(s skills.Skill) (model, tea.Cmd) {
 	}
 }
 
-// runInteractiveSkill launches claude/agy interactively with prompt & note pre-fed.
+// runInteractiveSkill launches the skills agent interactively with prompt & note pre-fed.
 func (m model) runInteractiveSkill(s skills.Skill) (model, tea.Cmd) {
-	if m.agent == skills.AgentNone || m.agentPath == "" {
-		return m.notify(popup.Warning, "Neither claude nor agy CLI was found on PATH."), nil
+	if m.agentErr != nil {
+		return m.notify(popup.Warning, capitalize(m.agentErr.Error())+"."), nil
 	}
 
 	var noteRel, noteContent string
@@ -120,8 +120,7 @@ func (m model) runInteractiveSkill(s skills.Skill) (model, tea.Cmd) {
 	}
 
 	prompt := skills.BuildInteractivePrompt(s, noteRel, noteContent)
-	runner := skills.Runner{Agent: m.agent, BinPath: m.agentPath}
-	cmd := runner.InteractiveCmd(m.notebookPath(), prompt)
+	cmd := m.agent.InteractiveCmd(m.notebookPath(), prompt)
 
 	m = m.saveOrWarn()
 	return m, tea.ExecProcess(cmd, func(err error) tea.Msg {
@@ -144,8 +143,8 @@ func (m model) finishSkillInteractive(msg skillInteractiveDoneMsg) (model, tea.C
 
 // runNoteSkill executes the skill non-interactively and saves a timestamped note.
 func (m model) runNoteSkill(s skills.Skill) (model, tea.Cmd) {
-	if m.agent == skills.AgentNone || m.agentPath == "" {
-		return m.notify(popup.Warning, "Neither claude nor agy CLI was found on PATH."), nil
+	if m.agentErr != nil {
+		return m.notify(popup.Warning, capitalize(m.agentErr.Error())+"."), nil
 	}
 
 	entry, ok := m.para.SelectedNote()
@@ -167,7 +166,7 @@ func (m model) runNoteSkill(s skills.Skill) (model, tea.Cmd) {
 
 	st := m.store
 	nbRoot := m.notebookPath()
-	runner := skills.Runner{Agent: m.agent, BinPath: m.agentPath}
+	runner := m.agent
 	relPath := entry.Rel
 	content := string(data)
 

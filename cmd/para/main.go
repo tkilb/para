@@ -26,6 +26,7 @@ type startup struct {
 	retentionDays int
 	mouse         bool
 	digest        config.Digest
+	skills        config.SkillsAgent
 	// notebooks are all the configured notebooks and active the index of
 	// the one opened.
 	notebooks []config.Notebook
@@ -51,7 +52,7 @@ func openStore() (startup, error) {
 		return startup{
 			store: store.NewMarkdown(nb.Path), root: nb.Path,
 			sources: cfg.Sources, templatesDir: cfg.TemplatesDir, retentionDays: cfg.Retention.DailyDays,
-			mouse: cfg.UI.MouseEnabled(), notebooks: cfg.Notebooks, active: i, digest: cfg.Digest,
+			mouse: cfg.UI.MouseEnabled(), notebooks: cfg.Notebooks, active: i, digest: cfg.Digest, skills: cfg.Skills.Agent,
 		}, nil
 	}
 	return startup{}, errors.New("none of the configured notebooks is an existing directory")
@@ -97,6 +98,7 @@ func main() {
 	start.sources = boot.sources
 	start.templatesDir = boot.templatesDir
 	start.digest = boot.digest
+	start = start.withSkillsAgent(boot.skills)
 	start.para = start.para.WithRetention(boot.retentionDays, time.Now)
 	start = start.withNotebooks(boot.notebooks, boot.active, boot.retentionDays)
 	if sessErr != nil {
