@@ -25,6 +25,14 @@ database. UI packages (`cmd/para`, `internal/ui/*`) have no automated
 tests, and no QA note is written for them. This deliberately
 deviates from the organization 80% coverage policy (project owner decision).
 
+## Automations
+
+Notebook automations (`.automations/*.md`, run with `ctrl+s` or the `1` panel)
+are described exactly in `docs/automations.md`: the file and form formats, the
+four modes, the `automations.agent` config and where the code lives. Read it
+before writing an automation or changing how they run, and update it in the
+same commit as any format change.
+
 ## Workflow
 
 - Work on a feature branch, never on `main`.

@@ -155,6 +155,8 @@ Every long list (the PARA panel, the finders, the text search and the pickers) s
 
 **Folders.** Automations can sit in folders under `.automations/`, one level deep, such as `.automations/wins/log.md`. In the Automations panel, `enter` or `→` opens a folder and `←` goes up (at the top level `←` returns to PARA, and `esc` always does). A name ending in `/` in the new prompt (`a`) makes a folder, at the top level only; `r` renames the folder under the cursor, and `d` or `D` trashes or deletes it with everything in it (`u` undoes a trash). New automations go in the folder you are viewing. To move automations, cut them with `x`, open the other folder and paste with `p`; yank and paste copies them, and a copy onto a taken name becomes `name_1`. The `ctrl+s` picker browses the same folders. The panel title shows the folder (`1 Automations / wins`). Each panel keeps its own folders: nothing moves between the Automations panel and PARA.
 
+The exact formats, for people and agents writing automations, are in `docs/automations.md`.
+
 **Form automations.** An automation with `mode: form` opens a pop-up form like Add Note and saves a new note from the answers. Its frontmatter defines the input form; its body is the note template:
 
 ```yaml
