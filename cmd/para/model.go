@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"strings"
 	"time"
@@ -193,6 +194,8 @@ type model struct {
 	agentErr          error
 	automationRunning int
 	automationLabel   string
+	// automationCancel stops the running note automation.
+	automationCancel context.CancelFunc
 	// markArmed is set by a first m in PARA: a second m, as the very next
 	// key, marks the note; any other key clears it.
 	markArmed bool
@@ -612,7 +615,10 @@ func (m model) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	var cmd tea.Cmd
 	switch key {
+	case "ctrl+x":
+		m = m.cancelAutomation()
 	case "q", "ctrl+c":
+		m = m.cancelAutomation()
 		m.saveErr = m.save()
 		return m, tea.Quit
 	case "?":

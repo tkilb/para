@@ -216,3 +216,37 @@ func TestRunNoteSendsClaudePromptOnStdin(t *testing.T) {
 	assert.NotContains(t, string(args), "Echo this")
 	assert.Contains(t, string(args), "--tools")
 }
+
+func TestBuildInteractivePromptLeavesOutALongNote(t *testing.T) {
+	a := Automation{Body: "Review this."}
+	short := BuildInteractivePrompt(a, "n.md", "small note")
+	assert.Contains(t, short, "small note")
+
+	long := strings.Repeat("x", maxInteractiveNoteBytes+1)
+	got := BuildInteractivePrompt(a, "projects/n.md", long)
+	assert.NotContains(t, got, long)
+	assert.Contains(t, got, "Note: projects/n.md")
+	assert.Contains(t, got, "Read it from the file")
+	assert.Less(t, len(got), 1024)
+}
+
+func TestRunNoteStopsWhenCancelled(t *testing.T) {
+	dir := t.TempDir()
+	st := store.NewMarkdown(dir)
+	script := filepath.Join(dir, "slow.sh")
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755))
+	r := Runner{Command: script, Args: []string{"-p"}, PromptOnStdin: true, Timeout: time.Minute}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(200*time.Millisecond, cancel)
+	start := time.Now()
+	_, err := r.RunNoteInStore(ctx, st, dir, "n.md", "text", Automation{Name: "a", Mode: ModeNote, Body: "x"}, time.Now())
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Less(t, time.Since(start), 10*time.Second, "the agent was killed, not waited for")
+
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	for _, e := range entries {
+		assert.NotContains(t, e.Name(), "n 20", "no note was created")
+	}
+}

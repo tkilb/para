@@ -27,6 +27,10 @@ const (
 	killGrace       = time.Second
 	maxOutputBytes  = 4 << 20
 	maxNameTries    = 1000
+	// maxInteractiveNoteBytes is the most note text put in an interactive
+	// prompt. The prompt is a command-line argument, and one argument is
+	// limited to 128 KiB on Linux, so a longer note is read from its file.
+	maxInteractiveNoteBytes = 64 << 10
 )
 
 var (
@@ -107,7 +111,9 @@ func BuildPrompt(s Automation, noteName, noteContent string) string {
 
 // BuildInteractivePrompt combines the automation instructions and note context for
 // an interactive CLI session (ModeInteractive), without the non-interactive
-// tool/conversation restrictions.
+// tool/conversation restrictions. A note longer than maxInteractiveNoteBytes is
+// not included: the prompt names its file, relative to the directory the
+// session starts in, and asks the agent to read it.
 func BuildInteractivePrompt(s Automation, noteRel, noteContent string) string {
 	var buf strings.Builder
 	buf.WriteString(s.Body)
@@ -115,7 +121,11 @@ func BuildInteractivePrompt(s Automation, noteRel, noteContent string) string {
 		buf.WriteString("\n\n---\n")
 		buf.WriteString(fmt.Sprintf("Note: %s\n", noteRel))
 		buf.WriteString("---\n")
-		buf.WriteString(noteContent)
+		if len(noteContent) > maxInteractiveNoteBytes && strings.TrimSpace(noteRel) != "" {
+			buf.WriteString("The note is too long to include here. Read it from the file above.\n")
+		} else {
+			buf.WriteString(noteContent)
+		}
 	}
 	return buf.String()
 }

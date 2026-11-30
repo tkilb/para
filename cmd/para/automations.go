@@ -161,8 +161,13 @@ func (m model) runNoteAutomation(s automations.Automation) (model, tea.Cmd) {
 		return m.notify(popup.Error, fmt.Sprintf("Could not read note: %s.", err)), nil
 	}
 
+	if m.automationRunning > 0 {
+		return m.notify(popup.Info, "An automation is already running. Press ctrl+x to cancel it."), nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.automationCancel = cancel
 	m.automationRunning++
-	m.automationLabel = fmt.Sprintf("Running %s…", s.Name)
+	m.automationLabel = fmt.Sprintf("Running %s… (ctrl+x cancels)", s.Name)
 
 	st := m.store
 	nbRoot := m.notebookPath()
@@ -171,7 +176,7 @@ func (m model) runNoteAutomation(s automations.Automation) (model, tea.Cmd) {
 	content := string(data)
 
 	return m, func() tea.Msg {
-		res, err := runner.RunNoteInStore(context.Background(), st, nbRoot, relPath, content, s, time.Now())
+		res, err := runner.RunNoteInStore(ctx, st, nbRoot, relPath, content, s, time.Now())
 		return automationNoteDoneMsg{store: st, result: res, err: err}
 	}
 }
@@ -182,9 +187,14 @@ func (m model) finishAutomationNote(msg automationNoteDoneMsg) (model, tea.Cmd) 
 	if m.automationRunning == 0 {
 		m.automationLabel = ""
 	}
+	m = m.cancelAutomation() // release the run's context
+	m.automationCancel = nil
 
 	if msg.result.Action.Undo != nil {
 		m.history.Push(msg.result.Action)
+	}
+	if errors.Is(msg.err, context.Canceled) {
+		return m.notify(popup.Info, "Automation cancelled."), nil
 	}
 	if msg.err != nil {
 		return m.notify(popup.Error, fmt.Sprintf("Automation failed: %s.", msg.err)), nil
@@ -357,4 +367,13 @@ func (m model) finishAutomationEdit(msg automationEditDoneMsg) (model, tea.Cmd) 
 		m = m.notify(popup.Error, fmt.Sprintf("Editor exited with error: %s.", msg.err))
 	}
 	return m, tea.ClearScreen
+}
+
+// cancelAutomation stops the running note automation, if there is one. The
+// agent command is killed, and the run ends with "Automation cancelled."
+func (m model) cancelAutomation() model {
+	if m.automationCancel != nil {
+		m.automationCancel()
+	}
+	return m
 }
