@@ -11,6 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/tkilb/para/internal/findtext"
+	"github.com/tkilb/para/internal/links"
 	"github.com/tkilb/para/internal/store"
 	"github.com/tkilb/para/internal/textsafe"
 	"github.com/tkilb/para/internal/ui/filterbar"
@@ -44,6 +45,8 @@ func (m model) openFileFinder() (model, tea.Cmd) {
 	rels := slices.Clone(m.links.Rels())
 	slices.SortFunc(rels, compareRels)
 	notes := findtext.Notes(m.store, rels)
+	notes = append(notes, findtext.Media(m.store, links.Roots)...)
+	slices.SortStableFunc(notes, func(a, b findtext.Line) int { return compareRels(a.Rel, b.Rel) })
 	if len(notes) == 0 {
 		return m.notify(popup.Info, "There are no notes to find."), nil
 	}
@@ -78,9 +81,15 @@ func compareRels(a, b string) int {
 // shown dim at the right. It sits under the space and top folder headings
 // that Marks uses, which the finder shows while nothing is typed.
 func noteItem(n findtext.Line, detail string) picker.Item {
+	label, name := strings.TrimSuffix(filepath.ToSlash(n.Rel), filepath.Ext(n.Rel)), noteName(n.Rel)
+	if store.IsImage(n.Rel) {
+		// A media file keeps its extension, so it differs from a note of
+		// the same name and shows what it is.
+		label, name = filepath.ToSlash(n.Rel), filepath.Base(n.Rel)
+	}
 	it := picker.Item{
-		Label:  strings.TrimSuffix(filepath.ToSlash(n.Rel), filepath.Ext(n.Rel)),
-		Name:   noteName(n.Rel),
+		Label:  label,
+		Name:   name,
 		Value:  n.Rel,
 		Detail: detail,
 	}
@@ -97,7 +106,9 @@ const recentLimit = 200
 // among equal matches, by how recently the note changed. Each row says how
 // long ago the note changed. It jumps PARA to the one chosen.
 func (m model) openRecent() (model, tea.Cmd) {
-	notes := findtext.NewestFirst(findtext.Notes(m.store, m.links.Rels()))
+	notes := findtext.Notes(m.store, m.links.Rels())
+	notes = append(notes, findtext.Media(m.store, links.Roots)...)
+	notes = findtext.NewestFirst(notes)
 	if len(notes) == 0 {
 		return m.notify(popup.Info, "There are no notes yet."), nil
 	}
