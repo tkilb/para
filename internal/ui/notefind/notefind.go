@@ -13,7 +13,10 @@ import (
 	"github.com/tkilb/para/internal/ui/picker"
 )
 
-const hint = "enter open  tab fields  ctrl+f filters  esc cancel"
+const (
+	hintTree = "enter open  tab fields  ctrl+f filters  ctrl+t flat  esc cancel"
+	hintFlat = "enter open  tab fields  ctrl+f filters  ctrl+t tree  esc cancel"
+)
 
 // Outcome says how a key press ended the popup, if it did.
 type Outcome int
@@ -39,6 +42,9 @@ type Model struct {
 	// limit is the most notes listed, taken from the start of the order they
 	// came in; zero lists them all.
 	limit int
+	// flat lists each note as one row with its full path, without the space
+	// and folder headings of the tree view.
+	flat bool
 }
 
 // New returns the popup over notes, one line for each note in the order to
@@ -47,7 +53,7 @@ type Model struct {
 func New(title string, notes []findtext.Line, item ItemFunc, opts filterbar.Options) (Model, tea.Cmd) {
 	m := Model{bar: filterbar.New(notes, opts), item: item}
 	p, cmd := picker.New(title, m.items())
-	m.picker = p.Large().Tall().BestGroupFirst().WithHint(hint)
+	m.picker = p.Large().Tall().BestGroupFirst().WithHint(hintTree)
 	return m, cmd
 }
 
@@ -60,6 +66,21 @@ func (m Model) Recent(limit int) Model {
 	return m
 }
 
+// Flat reports whether the list is the flat view.
+func (m Model) Flat() bool { return m.flat }
+
+// WithFlat chooses the view: flat, one row per note with its full path, or
+// the tree, with the notes under space and folder headings.
+func (m Model) WithFlat(flat bool) Model {
+	m.flat = flat
+	hint := hintTree
+	if flat {
+		hint = hintFlat
+	}
+	m.picker = m.picker.WithHint(hint).SetItems(m.items())
+	return m
+}
+
 // items are the picker items of the notes that pass the filters, at most the
 // limit.
 func (m Model) items() []picker.Item {
@@ -67,6 +88,9 @@ func (m Model) items() []picker.Item {
 	items := make([]picker.Item, len(scoped))
 	for i, l := range scoped {
 		items[i] = m.item(l)
+		if m.flat {
+			items[i].Group, items[i].Trim = nil, 0
+		}
 	}
 	return items
 }
@@ -78,6 +102,9 @@ func (m Model) Chosen() (picker.Item, bool) { return m.picker.Chosen() }
 // (see filterbar.Update), and the rest goes to the picker, which moves,
 // chooses, cancels and edits the query. screenH is the terminal's height.
 func (m Model) Update(msg tea.Msg, screenH int) (Model, tea.Cmd, Outcome) {
+	if k, ok := msg.(tea.KeyMsg); ok && k.String() == "ctrl+t" {
+		return m.WithFlat(!m.flat), nil, Pending
+	}
 	before := m.bar.Focus()
 	bar, cmd, res := m.bar.Update(msg)
 	m.bar = bar

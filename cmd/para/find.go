@@ -49,6 +49,7 @@ func (m model) openFileFinder() (model, tea.Cmd) {
 	}
 	item := func(n findtext.Line) picker.Item { return noteItem(n, "") }
 	f, cmd := notefind.New(findFileTitle, notes, item, filterbar.Options{Spaces: filterSpaces()})
+	f = f.WithFlat(m.findFlat)
 	m.notefind = &f
 	return m, cmd
 }
@@ -103,7 +104,7 @@ func (m model) openRecent() (model, tea.Cmd) {
 	now := time.Now()
 	item := func(n findtext.Line) picker.Item { return noteItem(n, findtext.Ago(now, n.Mod)) }
 	f, cmd := notefind.New(recentTitle, notes, item, filterbar.Options{Spaces: filterSpaces()})
-	f = f.Recent(recentLimit)
+	f = f.Recent(recentLimit).WithFlat(m.findFlat)
 	m.notefind = &f
 	return m, cmd
 }
@@ -123,6 +124,7 @@ func filterSpaces() []filterbar.Space {
 func (m model) notefindKey(msg tea.Msg) (model, tea.Cmd) {
 	f, cmd, out := m.notefind.Update(msg, m.height)
 	m.notefind = &f
+	m.findFlat = f.Flat()
 	switch out {
 	case notefind.Cancelled:
 		m.notefind = nil

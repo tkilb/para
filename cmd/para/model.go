@@ -239,7 +239,9 @@ type model struct {
 	// grep is the open text search.
 	grep *grep.Model
 	// notefind is the open note finder.
-	notefind  *notefind.Model
+	notefind *notefind.Model
+	// findFlat is the view the note finders open in: flat, or the tree.
+	findFlat  bool
 	pickerFor string
 	pickerOp  pickerOp
 	// pickerKind is the kind the note had when the kind picker opened.
