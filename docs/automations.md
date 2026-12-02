@@ -9,7 +9,7 @@ tests (`internal/automations`, `internal/config/automations.go`, `cmd/para`).
 
 An automation is one markdown file in the notebook's `.automations/` folder,
 with a YAML frontmatter block and a body. Para lists it in the Automations
-panel (`1`) and in the `ctrl+s` picker, and runs it in one of four modes:
+panel (`1`) and in the `ctrl+s` (or `ctrl+p`) picker, and runs it in one of four modes:
 
 | `mode` | Uses AI | What it does |
 | --- | --- | --- |
@@ -250,7 +250,7 @@ automations:
   `d` trashes, `D` deletes, `x`/`y`/`p` cut, yank and paste (cut, open another
   folder and paste to move), `e` edits in `$EDITOR`, `c` copies the path, `/`
   searches. Full list in the in-app help (`?`) and `README.md`.
-- `ctrl+s` anywhere: a picker, one level at a time. `enter` on a folder opens
+- `ctrl+s` or `ctrl+p` anywhere: a picker, one level at a time. `enter` on a folder opens
   it, `../` goes up, and typing filters that level.
 
 ## Writing a new automation

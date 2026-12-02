@@ -23,7 +23,7 @@ var helpGlobalBindings = []statusbar.Binding{
 	{Key: "ctrl+v", Label: "paste an image or PDF from the clipboard into the folder PARA shows, as I does with a blank entry; text is not pasted"},
 	{Key: "U", Label: "clip a web page: a title (optional) and a URL; saved in the folder PARA shows"},
 	{Key: "o", Label: "open the web address in the note's source in the browser; on an image, a PDF or an attachment tab, open the file in the system viewer"},
-	{Key: "ctrl+s", Label: "summon a notebook automation (enter opens a folder, ../ goes up; typing filters the level shown): run a prompt on the note, interactively, as an import, or fill a form that saves a note"},
+	{Key: "ctrl+s or ctrl+p", Label: "summon a notebook automation (enter opens a folder, ../ goes up; typing filters the level shown): run a prompt on the note, interactively, as an import, or fill a form that saves a note"},
 	{Key: "ctrl+x", Label: "cancel the running note automation"},
 	{Key: "ctrl+t", Label: "append a template to the end of the selected note (u undoes it)"},
 	{Key: "ctrl+y", Label: "glossary: fuzzy-pick a term from glossary.yaml in the notebook root (typing searches the term, then the first line of the definition, then the rest; enter shows it; ctrl+n adds, ctrl+e edits, ctrl+x deletes)"},

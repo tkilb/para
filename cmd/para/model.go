@@ -650,7 +650,8 @@ func (m model) updateKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m = m.openWeb()
 	case "ctrl+t":
 		m, cmd = m.startAppendTemplate()
-	case "ctrl+s":
+	case "ctrl+s", "ctrl+p":
+		// ctrl+p is the alternative for terminals that swallow ctrl+s.
 		m, cmd = m.summonAutomations()
 	case "ctrl+y":
 		m, cmd = m.openGlossary(glossary.Entry{})
