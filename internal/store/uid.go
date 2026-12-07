@@ -3,6 +3,7 @@ package store
 import (
 	"crypto/rand"
 	"fmt"
+	"time"
 )
 
 const (
@@ -26,9 +27,9 @@ func NewUID() (string, error) {
 
 // BlankNote returns the contents of a new empty note named name (a file
 // name, with or without its .md extension): frontmatter holding a fresh uid
-// and a title property equal to the file name. The kind stays unset until
-// the user chooses one.
-func BlankNote(name string) ([]byte, error) {
+// a title property equal to the file name, and the date of day. The kind
+// stays unset until the user chooses one.
+func BlankNote(name string, day time.Time) ([]byte, error) {
 	uid, err := NewUID()
 	if err != nil {
 		return nil, err
@@ -36,5 +37,6 @@ func BlankNote(name string) ([]byte, error) {
 	fm := NewFrontmatter()
 	fm.SetString("uid", uid)
 	fm.SetString(titleKey, noteTitle(name))
+	fm.SetDate(dateKey, day.Format(dateLayout))
 	return assembleNote(fm, nil, false)
 }

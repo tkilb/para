@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/tkilb/para/internal/store"
 	"github.com/tkilb/para/internal/undo"
@@ -151,7 +152,7 @@ func (m Model) create(text string) (Model, Effect) {
 		act, err = m.store.MakeDir(rel)
 	} else {
 		var content []byte
-		if content, err = store.BlankNote(name); err == nil {
+		if content, err = store.BlankNote(name, m.today()); err == nil {
 			act, err = m.store.Create(rel, content)
 		}
 	}
@@ -170,4 +171,13 @@ func (m Model) clearSelection() Model {
 	t := &m.tabs[m.active]
 	t.selected, t.visual = nil, visualState{}
 	return m
+}
+
+// today is the current time from the model's clock, or the system clock when
+// none is set.
+func (m Model) today() time.Time {
+	if m.now != nil {
+		return m.now()
+	}
+	return time.Now()
 }

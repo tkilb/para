@@ -213,7 +213,7 @@ In every picker, type to narrow the list (words separated by spaces must all mat
 | `c` | Copy the full path of the selected folder or file to the system clipboard |
 | `p` / `P` | Paste / paste over |
 | `d` / `D` | Move to the trash / delete permanently |
-| `a` | New note (end the name with `/` for a folder) |
+| `a` | New note, dated today (end the name with `/` for a folder) |
 | `r` | Rename, updating references in other notes |
 | `K` | Set the kind |
 | `m` `m` | Press `m` twice in a row to mark the selected note with an orange bullet in the first column of its row (a selected, yanked or cut row shows its bar instead), or clear the mark. Notes only. A mark follows the note's `uid` (one is added to the note when it has none) and is kept in `.para-marks`, a hidden file at the notebook root, so marks travel with the notebook (git sync, backups). Marks an older para kept in the state database move into that file the first time the notebook opens |

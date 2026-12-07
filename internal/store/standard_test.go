@@ -61,7 +61,7 @@ func TestEditedNoteKeepsValuesAndAddsEmptyOnes(t *testing.T) {
 }
 
 func TestCreatedNotesAreStandard(t *testing.T) {
-	blank, err := BlankNote("x.md")
+	blank, err := BlankNote("x.md", time.Now())
 	require.NoError(t, err)
 	intake, err := IntakeNote("x.md", KindUnset, "adhoc", "2026-11-03", "body", []string{"t"})
 	require.NoError(t, err)
