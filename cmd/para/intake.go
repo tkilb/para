@@ -31,7 +31,7 @@ func (m model) startQuickAdd() (model, tea.Cmd) {
 		if err != nil {
 			return m.reopenForm(v, noteform.FieldTags, err)
 		}
-		res, err := intake.CaptureInWithSources(m.store, time.Now(), m.para.Dir(), v.Kind, intake.ParseSources(v.Sources, v.OtherSource, v.DefaultSource), v.Title, v.Body, tags, intake.ParseNames(v.People))
+		res, err := intake.CaptureInWithSources(m.store, time.Now(), m.para.Dir(), v.Kind, intake.ParseSources([]string{v.Source}, v.OtherSource, v.Source), v.Title, v.Body, tags, intake.ParseNames(v.People))
 		if errors.Is(err, intake.ErrEmpty) {
 			return m.reopenForm(v, noteform.FieldTitle, err)
 		}

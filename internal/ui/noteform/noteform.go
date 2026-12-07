@@ -10,7 +10,6 @@ package noteform
 import (
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textarea"
@@ -36,8 +35,7 @@ const (
 	FieldBody
 	// FieldKind is the kind chooser.
 	FieldKind
-	// FieldSource is the source chooser, where any number of sources are
-	// ticked.
+	// FieldSource is the source chooser.
 	FieldSource
 	// FieldOtherSource is the free text box for sources not in the chooser.
 	FieldOtherSource
@@ -55,7 +53,7 @@ const (
 	screenMargin = 8 // columns and rows kept free around the form
 	lineBoxRows  = 3 // a one-line box: its line plus the border
 	boxChrome    = 2 // a box's top and bottom border
-	lineBoxes    = 6 // the title, kind, source, other source, tags and people boxes
+	lineBoxes    = 5 // the title, kind, source row (two boxes), tags and people rows
 	minBodyRows  = 3 // visible body lines, at the smallest
 	maxBodyRows  = 8 // and at the largest
 	titleLimit   = 120
@@ -63,12 +61,15 @@ const (
 	otherLimit   = 200
 	peopleLimit  = 200
 	bodyLimit    = 20000
-	cursorCell   = 1 // the cell a text box's cursor needs beyond its width
+	minOptionalW = 20 // columns kept for the Optional source text, at the least
+	pickerChrome = 4  // the arrows and their spaces around a source
+	boxGap       = 2  // the borders of the Source box, beyond its content
+	cursorCell   = 1  // the cell a text box's cursor needs beyond its width
 
 	titlePlaceholder  = "required"
 	bodyPlaceholder   = "optional; enter starts a new line"
 	tagsPlaceholder   = "optional; comma or space separated"
-	otherPlaceholder  = "optional; comma separated, such as a ticket or a person"
+	otherPlaceholder  = "comma separated"
 	peoplePlaceholder = "optional; comma separated, such as Tyler K., Amber D."
 	noKindMeaning     = "No kind yet"
 	noTemplate        = "none"
@@ -81,7 +82,7 @@ var hints = [fieldCount]string{
 	FieldTemplate:    "(type) jump  (←/→) change  (⌫) none  (↑/↓) move  (enter) save  (esc) cancel",
 	FieldBody:        "(tab, or ↑/↓ at the ends) move  (ctrl+s) save  (esc) cancel",
 	FieldKind:        "(type) jump  (←/→) change  (⌫) clear  (↑/↓) move  (enter) save  (esc) cancel",
-	FieldSource:      "(space) tick  (type) jump  (←/→) move  (⌫) first  (↑/↓) move  (enter) save  (esc) cancel",
+	FieldSource:      "(type) jump  (←/→) change  (⌫) first  (tab/↑↓) next  (enter) save  (esc) cancel",
 	FieldOtherSource: "(tab/↑↓) move  (enter) save  (esc) cancel",
 	FieldTags:        "(tab/↑↓) move  (enter) save  (esc) cancel",
 	FieldPeople:      "(tab/↑↓) move  (enter) save  (esc) cancel",
@@ -92,15 +93,11 @@ type Values struct {
 	Title, Body string
 	// Kind is KindUnset when none was chosen.
 	Kind store.Kind
-	// Sources are the sources ticked in the chooser, in the chooser's order;
-	// none when nothing is ticked.
-	Sources []string
-	// OtherSource is the free text typed for more sources, to be parsed by
-	// the caller.
+	// Source is the source chosen in the chooser.
+	Source string
+	// OtherSource is the free text typed for additional sources, to be
+	// parsed by the caller.
 	OtherSource string
-	// DefaultSource is what to use when neither Sources nor OtherSource
-	// holds anything: the first source offered.
-	DefaultSource string
 	// Tags is the tags text as typed, to be parsed by the caller.
 	Tags string
 	// People is the people text as typed, to be parsed by the caller.
@@ -135,8 +132,7 @@ type Model struct {
 	// srcTyped is the same for the Source chooser.
 	srcTyped string
 	sources  []string
-	srcIdx   int // the chooser's cursor
-	srcTicks []bool
+	srcIdx   int
 	other    textinput.Model
 	focused  Field
 	width    int
@@ -192,9 +188,8 @@ func New(name string, sources []string, screenWidth, screenHeight int) (Model, t
 
 	m := Model{
 		name: name, title: title, body: body, tags: tags, people: people, other: other,
-		kinds:    append([]store.Kind{store.KindUnset}, store.Kinds()...),
-		sources:  sources,
-		srcTicks: make([]bool, len(sources)),
+		kinds:   append([]store.Kind{store.KindUnset}, store.Kinds()...),
+		sources: sources,
 	}
 	m = m.Resize(screenWidth, screenHeight)
 	m.initial = m.Values()
@@ -214,9 +209,10 @@ func (m Model) WithValues(v Values, f Field) (Model, tea.Cmd) {
 		}
 	}
 	m.other.SetValue(v.OtherSource)
-	m.srcTicks = make([]bool, len(m.sources))
 	for i, s := range m.sources {
-		m.srcTicks[i] = slices.Contains(v.Sources, s)
+		if s == v.Source {
+			m.srcIdx = i
+		}
 	}
 	for i, name := range m.templates {
 		if name == v.Template {
@@ -253,20 +249,9 @@ func (m Model) Resize(screenWidth, screenHeight int) Model {
 func (m Model) Values() Values {
 	return Values{
 		Title: m.title.Value(), Body: m.body.Value(), Kind: m.kinds[m.kindIdx],
-		Sources: m.ticked(), OtherSource: m.other.Value(), DefaultSource: m.sources[0],
+		Source: m.sources[m.srcIdx], OtherSource: m.other.Value(),
 		Tags: m.tags.Value(), People: m.people.Value(), Template: m.TemplateName(),
 	}
-}
-
-// ticked are the sources ticked in the chooser, in its order.
-func (m Model) ticked() []string {
-	var out []string
-	for i, on := range m.srcTicks {
-		if on {
-			out = append(out, m.sources[i])
-		}
-	}
-	return out
 }
 
 // Dirty reports whether any field differs from the empty form New made, so a
@@ -335,11 +320,6 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	case FieldKind:
 		m.kindIdx, m.kindTyped = typeSelect(msg, m.kindLabels(), m.kindIdx, m.kindTyped, 1)
 	case FieldSource:
-		if key, ok := msg.(tea.KeyMsg); ok && key.String() == " " {
-			m.srcTicks = slices.Clone(m.srcTicks)
-			m.srcTicks[m.srcIdx] = !m.srcTicks[m.srcIdx]
-			break
-		}
 		m.srcIdx, m.srcTyped = typeSelect(msg, m.sources, m.srcIdx, m.srcTyped, 0)
 	case FieldOtherSource:
 		m.other, cmd = m.other.Update(msg)
@@ -443,13 +423,12 @@ func (m Model) View() string {
 		boxes = append(boxes, panel.Frame("Template", m.templateLine(), inner, 1, m.focused == FieldTemplate))
 	}
 	kindBox := panel.Frame("Kind", m.kindLine(), inner, 1, m.focused == FieldKind)
-	sourceBox := panel.Frame("Source", m.sourceLine(), inner, 1, m.focused == FieldSource)
-	otherBox := panel.Frame("Other source", m.other.View(), inner, 1, m.focused == FieldOtherSource)
+	sourceBox := m.sourceRow(inner)
 
 	tagsBox := panel.Frame("Tags", m.tags.View(), inner, 1, m.focused == FieldTags)
 	peopleFooter := panel.Footer{Right: hints[m.focused], Tint: true}
 	peopleBox := panel.Frame("People", m.people.View(), inner, 1, m.focused == FieldPeople, peopleFooter)
-	return strings.Join(append(boxes, bodyBox, kindBox, sourceBox, otherBox, tagsBox, peopleBox), "\n")
+	return strings.Join(append(boxes, bodyBox, kindBox, sourceBox, tagsBox, peopleBox), "\n")
 }
 
 // templateLine shows the chosen template, or none, between arrows.
@@ -466,23 +445,28 @@ func (m Model) templateLine() string {
 	return dim.Render("‹ ") + lipgloss.NewStyle().Bold(true).Render(name) + dim.Render(" ›") + typed
 }
 
-// sourceLine shows the source under the cursor between arrows, ticked or not,
-// then every source ticked so far, or the default when none is.
+// sourceRow draws the Source box and the Optional source box side by side
+// across inner columns. Source gets just the width its arrow picker needs for
+// the longest source (at most what leaves Optional source minOptionalW);
+// Optional source gets the rest.
+func (m Model) sourceRow(inner int) string {
+	most := max(inner-boxGap-minOptionalW, 1)
+	width := 0
+	for _, src := range m.sources {
+		width = max(width, lipgloss.Width(src))
+	}
+	width = min(width+pickerChrome, most)
+	right := inner - width - boxGap
+	m.other.Width = right - cursorCell
+	left := panel.Frame("Source", m.sourceLine(), width, 1, m.focused == FieldSource)
+	rightBox := panel.Frame("Optional source", m.other.View(), right, 1, m.focused == FieldOtherSource)
+	return lipgloss.JoinHorizontal(lipgloss.Top, left, rightBox)
+}
+
+// sourceLine shows the chosen source between arrows.
 func (m Model) sourceLine() string {
 	dim := lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
-	typed := ""
-	if m.srcTyped != "" {
-		typed = dim.Render("  [" + m.srcTyped + "]")
-	}
-	box := "[ ] "
-	if m.srcTicks[m.srcIdx] {
-		box = "[x] "
-	}
-	chosen := "default: " + m.sources[0]
-	if t := m.ticked(); len(t) > 0 {
-		chosen = strings.Join(t, ", ")
-	}
-	return dim.Render("‹ ") + lipgloss.NewStyle().Bold(true).Render(box+m.sources[m.srcIdx]) + dim.Render(" ›  "+chosen) + typed
+	return dim.Render("‹ ") + lipgloss.NewStyle().Bold(true).Render(m.sources[m.srcIdx]) + dim.Render(" ›")
 }
 
 // kindLine shows the chosen kind in its color between arrows, with what it

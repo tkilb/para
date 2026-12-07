@@ -1,7 +1,6 @@
 package noteform
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/tkilb/para/internal/store"
@@ -64,8 +63,6 @@ func (m Model) Apply(f Fill) Model {
 	for i, s := range m.sources {
 		if f.Source != "" && s == f.Source {
 			m.srcIdx = i
-			m.srcTicks = slices.Clone(m.srcTicks)
-			m.srcTicks[i] = true
 		}
 	}
 	if len(f.Tags) > 0 {
