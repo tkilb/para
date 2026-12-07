@@ -86,3 +86,38 @@ func TestIntakeNoteHasNoPeopleUnlessGiven(t *testing.T) {
 	require.NotNil(t, people, "the standard property is there")
 	assert.Empty(t, people.Content)
 }
+
+func TestIntakeNoteWithSources(t *testing.T) {
+	tests := []struct {
+		name    string
+		sources []string
+		want    []string
+		isList  bool
+	}{
+		{"none", nil, nil, false},
+		{"one is plain text", []string{"slack"}, []string{"slack"}, false},
+		{"many is a list", []string{"slack", "link"}, []string{"slack", "link"}, true},
+		{"free text kept whole", []string{"slack", "Q4 kickoff: notes"}, []string{"slack", "Q4 kickoff: notes"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data, err := IntakeNoteWithSources("x.md", KindUnset, tt.sources, "2026-12-07", "b\n", nil, nil)
+			require.NoError(t, err)
+			n := ParseNote("x.md", data)
+			require.NoError(t, n.FrontmatterErr)
+			node := n.Frontmatter.Get("source")
+			require.NotNil(t, node)
+			assert.Equal(t, tt.isList, len(node.Content) > 0)
+			assert.Equal(t, tt.want, n.Frontmatter.Strings("source"))
+		})
+	}
+}
+
+func TestFrontmatterStrings(t *testing.T) {
+	n := ParseNote("x.md", []byte("---\nsource: [a, \" \", b]\nkind: fact\nempty:\n---\n"))
+	require.NoError(t, n.FrontmatterErr)
+	assert.Equal(t, []string{"a", "b"}, n.Frontmatter.Strings("source"), "blanks dropped")
+	assert.Equal(t, []string{"fact"}, n.Frontmatter.Strings("kind"))
+	assert.Empty(t, n.Frontmatter.Strings("empty"))
+	assert.Empty(t, n.Frontmatter.Strings("missing"))
+}

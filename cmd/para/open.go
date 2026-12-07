@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/url"
 	"path"
 
 	"github.com/tkilb/para/internal/clip"
@@ -27,12 +28,8 @@ func (m model) openWeb() model {
 	if err != nil {
 		return m.notify(popup.Warning, "Could not read the note: "+err.Error()+".")
 	}
-	var source string
-	if v := note.Frontmatter.Get("source"); v != nil {
-		source = v.Value
-	}
-	u, err := clip.ParseURL(source)
-	if err != nil {
+	u, ok := firstAddress(note.Frontmatter.Strings("source"))
+	if !ok {
 		return m.notify(popup.Info, "This note has no web address in its source.")
 	}
 	if err := m.openURL(u.String()); err != nil {
@@ -59,4 +56,14 @@ func (m model) openImage(entry store.Entry) model {
 		return m.notify(popup.Warning, capitalize(err.Error())+".")
 	}
 	return m
+}
+
+// firstAddress returns the first of sources that is a web address.
+func firstAddress(sources []string) (*url.URL, bool) {
+	for _, s := range sources {
+		if u, err := clip.ParseURL(s); err == nil {
+			return u, true
+		}
+	}
+	return nil, false
 }

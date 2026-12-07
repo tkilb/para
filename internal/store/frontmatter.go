@@ -136,6 +136,26 @@ func (f *Frontmatter) Get(key string) *yaml.Node {
 	return nil
 }
 
+// Strings returns the trimmed, non-blank items of key, whether it is written
+// as a list or as one value. A missing or empty key gives none.
+func (f *Frontmatter) Strings(key string) []string {
+	v := f.Get(key)
+	if v == nil {
+		return nil
+	}
+	items := v.Content
+	if len(items) == 0 {
+		items = []*yaml.Node{v}
+	}
+	var out []string
+	for _, it := range items {
+		if s := strings.TrimSpace(it.Value); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // Property is one key and value of the properties block.
 type Property struct {
 	Key   string

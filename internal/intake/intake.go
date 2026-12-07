@@ -92,6 +92,12 @@ func CaptureIn(s store.Store, now time.Time, dir string, kind store.Kind, source
 // CaptureInWithPeople is CaptureIn for a note that also names the people it is
 // about. An empty list writes no people.
 func CaptureInWithPeople(s store.Store, now time.Time, dir string, kind store.Kind, source, title, body string, tags, people []string) (Result, error) {
+	return CaptureInWithSources(s, now, dir, kind, []string{source}, title, body, tags, people)
+}
+
+// CaptureInWithSources is CaptureInWithPeople for a note with several
+// sources: one is stored as text, two or more as a list.
+func CaptureInWithSources(s store.Store, now time.Time, dir string, kind store.Kind, sources []string, title, body string, tags, people []string) (Result, error) {
 	if dir == "" {
 		dir = inboxDir
 	}
@@ -104,7 +110,7 @@ func CaptureInWithPeople(s store.Store, now time.Time, dir string, kind store.Ki
 		text = body + "\n"
 	}
 	return createUniqueIn(s, dir, name, func(final string) ([]byte, error) {
-		return store.IntakeNoteWithPeople(final, kind, source, now.Format(dayLayout), text, tags, people)
+		return store.IntakeNoteWithSources(final, kind, sources, now.Format(dayLayout), text, tags, people)
 	})
 }
 

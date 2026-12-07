@@ -22,3 +22,22 @@ func ParseNames(text string) []string {
 	}
 	return names
 }
+
+// ParseSources joins the sources chosen in the form with those typed into its
+// free text box (comma separated, cleaned like ParseNames) into one list, in
+// that order, dropping duplicates (ignoring case). When that leaves nothing,
+// the list is def alone.
+func ParseSources(chosen []string, other, def string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, name := range append(append([]string(nil), chosen...), ParseNames(other)...) {
+		if key := strings.ToLower(name); name != "" && !seen[key] {
+			seen[key] = true
+			out = append(out, name)
+		}
+	}
+	if len(out) == 0 {
+		return []string{def}
+	}
+	return out
+}

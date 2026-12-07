@@ -287,11 +287,11 @@ func (r Runner) RunNoteInStore(ctx context.Context, st store.Store, notebookRoot
 	baseStem := fmt.Sprintf("%s %s", stem, ts)
 
 	origNote := store.ParseNote(base, []byte(noteContent))
-	var origSource string
+	var origSource []string
 	var origTags []string
 	var origPeople []string
 	if origNote.Frontmatter != nil {
-		origSource = getScalar(origNote.Frontmatter, "source")
+		origSource = origNote.Frontmatter.Strings("source")
 		origTags = getList(origNote.Frontmatter, "tags")
 		origPeople = getList(origNote.Frontmatter, "people")
 	}
@@ -316,7 +316,7 @@ func (r Runner) RunNoteInStore(ctx context.Context, st store.Store, notebookRoot
 			continue
 		}
 
-		noteBytes, err := store.IntakeNoteWithPeople(candidateBase, origNote.Kind, origSource, now.Format(dateLayout), resultText+"\n", origTags, origPeople)
+		noteBytes, err := store.IntakeNoteWithSources(candidateBase, origNote.Kind, origSource, now.Format(dateLayout), resultText+"\n", origTags, origPeople)
 		if err != nil {
 			return NoteResult{}, fmt.Errorf("build note: %w", err)
 		}

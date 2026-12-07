@@ -106,9 +106,10 @@ func readImport(s store.Store, now time.Time, rel string) (loader.Source, time.T
 	src := loader.Source{Kind: loader.File, Text: n.Body}
 	day := now
 	if fm := n.Frontmatter; fm != nil {
-		if node := fm.Get("source"); node != nil {
-			if _, err := clip.ParseURL(node.Value); err == nil {
-				src.Kind, src.Origin = loader.Web, strings.TrimSpace(node.Value)
+		for _, s := range fm.Strings("source") {
+			if _, err := clip.ParseURL(s); err == nil {
+				src.Kind, src.Origin = loader.Web, s
+				break
 			}
 		}
 		if node := fm.Get("date"); node != nil {
