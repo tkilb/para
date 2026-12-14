@@ -59,6 +59,9 @@ type Config struct {
 	// color, badge or meaning it changes. Empty means the built-ins as they
 	// are.
 	Kinds []store.KindSpec
+	// LinkTypes are the link pills the config adds to the built-in ones or
+	// changes, in the order given.
+	LinkTypes []store.LinkType
 	// TemplatesDir is ~/.config/para/templates, where the note templates
 	// live (see package templates). It need not exist.
 	TemplatesDir string
@@ -118,6 +121,7 @@ type rawConfig struct {
 	Notebooks   []string  `yaml:"notebooks"`
 	Sources     yaml.Node `yaml:"sources"`
 	Kinds       yaml.Node `yaml:"kinds"`
+	LinkTypes   yaml.Node `yaml:"link_types"`
 	Digest      yaml.Node `yaml:"digest"`
 	Automations yaml.Node `yaml:"automations"`
 	Retention   struct {
@@ -179,6 +183,11 @@ func Parse(data []byte, home string) (Config, error) {
 		return Config{}, err
 	}
 
+	linkTypes, err := parseLinkTypes(&raw.LinkTypes)
+	if err != nil {
+		return Config{}, err
+	}
+
 	digest, err := parseDigest(&raw.Digest, home)
 	if err != nil {
 		return Config{}, err
@@ -189,7 +198,7 @@ func Parse(data []byte, home string) (Config, error) {
 		return Config{}, err
 	}
 
-	cfg := Config{Retention: Retention{DailyDays: days}, Sources: sources, Kinds: kinds, TemplatesDir: templatesDir(home), Digest: digest, Automations: automations}
+	cfg := Config{Retention: Retention{DailyDays: days}, Sources: sources, Kinds: kinds, LinkTypes: linkTypes, TemplatesDir: templatesDir(home), Digest: digest, Automations: automations}
 	cfg.UI.MouseOff = raw.UI.Mouse != nil && !*raw.UI.Mouse
 	for _, p := range raw.Notebooks {
 		nb, err := newNotebook(p, home)
@@ -331,6 +340,67 @@ func parseKinds(n *yaml.Node) ([]store.KindSpec, error) {
 		specs = append(specs, spec)
 	}
 	return store.ValidateKindSpecs(specs)
+}
+
+// parseLinkTypes reads the link_types list. An absent, null or empty list
+// gives none.
+func parseLinkTypes(n *yaml.Node) ([]store.LinkType, error) {
+	if n.Kind == 0 || (n.Kind == yaml.ScalarNode && n.Tag == "!!null") {
+		return nil, nil
+	}
+	if n.Kind != yaml.SequenceNode {
+		return nil, errors.New("link_types must be a list, for example: link_types: [{badge: GLAB, match: [gitlab.com]}]")
+	}
+	specs := make([]store.LinkType, 0, len(n.Content))
+	for i, item := range n.Content {
+		where := fmt.Sprintf("link_types entry %d", i+1)
+		if item.Kind != yaml.MappingNode {
+			return nil, fmt.Errorf("%s must hold a badge, a match list and optionally a color", where)
+		}
+		var spec store.LinkType
+		for j := 0; j+1 < len(item.Content); j += 2 {
+			key, val := item.Content[j], item.Content[j+1]
+			switch key.Value {
+			case "badge", "color":
+				if val.Kind != yaml.ScalarNode {
+					return nil, fmt.Errorf("%s: %s must be text", where, key.Value)
+				}
+				if key.Value == "badge" {
+					spec.Badge = val.Value
+				} else {
+					spec.Color = val.Value
+				}
+			case "match":
+				match, err := textList(val)
+				if err != nil {
+					return nil, fmt.Errorf("%s: match must be a list of hosts, such as [gitlab.com]", where)
+				}
+				spec.Match = match
+			default:
+				return nil, fmt.Errorf("%s: unknown key %q (use badge, color or match)", where, key.Value)
+			}
+		}
+		specs = append(specs, spec)
+	}
+	return store.ValidateLinkTypes(specs)
+}
+
+// textList reads a list of text values, or one text value as a list of one.
+func textList(n *yaml.Node) ([]string, error) {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		return []string{n.Value}, nil
+	case yaml.SequenceNode:
+		out := make([]string, 0, len(n.Content))
+		for _, c := range n.Content {
+			if c.Kind != yaml.ScalarNode {
+				return nil, errors.New("not text")
+			}
+			out = append(out, c.Value)
+		}
+		return out, nil
+	}
+	return nil, errors.New("not text")
 }
 
 // ValidateSource trims name and checks that it can be a source: not blank, no

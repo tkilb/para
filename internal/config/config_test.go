@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -398,4 +399,43 @@ func TestTemplatesDirIsInTheConfigFolder(t *testing.T) {
 	cfg, err = Parse([]byte(nb+"templates:\n  daily: /elsewhere.md\n"), home)
 	require.NoError(t, err)
 	assert.Equal(t, want, cfg.TemplatesDir, "a templates key in the yaml is ignored")
+}
+
+func TestParseLinkTypes(t *testing.T) {
+	tests := []struct {
+		name    string
+		yaml    string
+		want    []store.LinkType
+		wantErr string
+	}{
+		{"absent", "", nil, ""},
+		{"one entry", "link_types:\n  - badge: GLAB\n    color: \"#FC6D26\"\n    match: [gitlab.com, gitlab.*]\n",
+			[]store.LinkType{{Badge: "GLAB", Color: "#fc6d26", Match: []string{"gitlab.com", "gitlab.*"}}}, ""},
+		{"single match as text", "link_types:\n  - badge: GLAB\n    match: gitlab.com\n",
+			[]store.LinkType{{Badge: "GLAB", Match: []string{"gitlab.com"}}}, ""},
+		{"not a list", "link_types: nope\n", nil, "must be a list"},
+		{"entry not a map", "link_types:\n  - nope\n", nil, "entry 1"},
+		{"unknown key", "link_types:\n  - badge: GLAB\n    host: a.com\n", nil, "unknown key"},
+		{"match not text", "link_types:\n  - badge: GLAB\n    match: [[a]]\n", nil, "match must be a list"},
+		{"missing match", "link_types:\n  - badge: GLAB\n", nil, "match"},
+		{"bad color", "link_types:\n  - badge: GLAB\n    color: red\n    match: [a.com]\n", nil, "color"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			cfg, err := Parse([]byte("notebooks:\n  - "+dir+"\n"+tt.yaml), dir)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("error = %v, want one mentioning %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if !reflect.DeepEqual(cfg.LinkTypes, tt.want) {
+				t.Errorf("LinkTypes = %#v, want %#v", cfg.LinkTypes, tt.want)
+			}
+		})
+	}
 }

@@ -31,6 +31,9 @@ var tabDefs = []tabDef{
 type row struct {
 	entry store.Entry
 	kind  store.Kind // notes only
+	// service is the pill text of a link note's service (FIGM, JIRA, CONF),
+	// "" for any other row.
+	service string
 	// uid is the note's uid property, "" for a folder or a note without one.
 	uid string
 	// label is the name shown for an image: its stem, and ".svg" after it when
@@ -190,6 +193,9 @@ func (m Model) load(i int) Model {
 			rows[j].overdue = m.now != nil && store.DailyOverdue(e.Rel, m.retentionDays, m.now())
 			if n, err := m.store.ReadNote(e.Rel); err == nil {
 				rows[j].kind = n.Kind
+				if n.Kind == store.KindLink {
+					rows[j].service = store.LinkService(n.Frontmatter.Strings("source"))
+				}
 				if v := n.Frontmatter.Get("uid"); v != nil {
 					rows[j].uid = strings.TrimSpace(v.Value)
 				}

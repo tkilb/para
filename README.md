@@ -56,6 +56,10 @@ kinds:              # optional: restyle kinds or add your own (see Kinds)
     color: "#ff8800"
     meaning: Something to cook
     badge: cook
+link_types:         # optional: pills for link notes by address (see Link pills)
+  - badge: GLAB
+    color: "#fc6d26"
+    match: [gitlab.com, gitlab.*]
 ```
 
 - **`notebooks`**: the first available entry opens on the first run, and after that the notebook you used last. A path that is not an existing folder is listed as unavailable and cannot be opened. `~` is expanded.
@@ -97,7 +101,7 @@ para never edits files other than your notes, `.para-marks`, and notebook automa
 | Key | Panel | What it shows |
 | --- | --- | --- |
 | `1` | **Automations** | Notebook automations (prompts and forms), stored as markdown files in the notebook's `.automations/` folder and configured under `automations:` in the config file: compact at 1 line when unfocused; expands to 7-10 rows with nvim-like scrolloff when focused. |
-| `2` | **PARA** | Five tabs (Inbox, Projects, Areas, Resources, Archives), each a folder browser. Only the selected tab is spelled out. Inside a folder, the first row is its path, with a dividing line under it. |
+| `2` | **PARA** | Five tabs (Inbox, Projects, Areas, Resources, Archives), each a folder browser. Only the selected tab is spelled out. Inside a folder, the first row is its path, with a dividing line under it. A `link` note whose `source` points at Figma, Jira or Confluence also shows a filled `FIGM`, `JIRA` or `CONF` pill between its `link` badge and its name. |
 | `3` | **Related** | What the selected note references and what references it, from its `related` property. |
 | `0` | **Content** | The selected note's text, with a cursor line. |
 | `4` | **Info** | The note's kind, source, date, tags, people and any other properties. |
@@ -120,6 +124,8 @@ Every note has one kind, stored in its `kind` property and shown as a badge:
 | `link` | A link to a web page, saved by its address (the `source`) |
 
 Add your own kinds, or change how these look, with the `kinds` list in the config file. Each entry needs a `name`; `color` is a hex value such as `#ff8800`, `meaning` is a short description shown in the pickers, and `badge` is up to four characters for the PARA list (an added kind defaults to the first four letters of its name). An entry named like a built-in kind (`fact`, `link` and so on) changes that kind; any other name adds one. The pickers list the kinds in the order of your `kinds` list, followed by any built-in kinds you did not list, in their usual order. Built-in kinds cannot be removed. A note whose kind is not in the list reads as unset and is left alone, so nothing is lost if you remove one.
+
+**Link pills.** A `link` note whose `source` matches a link type shows that type as a filled pill between its badge and its name. `FIGM` (Figma), `JIRA` and `CONF` (Confluence) are built in. Add or change types with the `link_types` list: `badge` is one to four characters, `color` a hex value such as `#fc6d26`, and `match` a list of patterns. A pattern is a host with an optional path: `figma.com` matches that host and its subdomains, `atlassian.net/wiki` only addresses under `/wiki`, and `jira.*` any host whose first label is `jira`. Your entries are tried first, in order, then the built-in types. An entry with a built-in badge (`FIGM`, `JIRA`, `CONF`) replaces that type's patterns and color, and may give only a color to keep its patterns. A built-in type cannot be removed. When a note has several sources, the first one that matches decides.
 
 ## Keys
 

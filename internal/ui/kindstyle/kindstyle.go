@@ -103,3 +103,11 @@ func firstRunes(s string, n int) string {
 	}
 	return s
 }
+
+// ServicePill renders a link type's badge (FIGM, JIRA, CONF or one from the
+// config) as a tag on the type's own fill, so it stands out from the
+// kind badge. The text keeps the terminal's foreground color.
+func ServicePill(badge string) string {
+	bg := lipgloss.Color(store.LinkTypeColor(badge))
+	return lipgloss.NewStyle().Background(bg).Render(badge)
+}

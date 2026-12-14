@@ -238,9 +238,18 @@ func renderRow(r row, width int, cursor bool, mk mark, marked bool, query string
 		countSel = selStyle.Foreground(imageColor)
 	}
 
-	nameWidth := max(width-badgeWidth-1-ansi.StringWidth(right)-1, 1)
+	// pill is a link note's service, a filled tag between the kind badge
+	// and the name.
+	pill, pillPlain, pillWidth := "", "", 0
+	if r.service != "" && !r.entry.IsDir && !r.entry.IsImage {
+		pill = kindstyle.ServicePill(r.service)
+		pillPlain = selStyle.Render(r.service) // the cursor row drops the fill
+		pillWidth = ansi.StringWidth(pill) + 1
+	}
+
+	nameWidth := max(width-badgeWidth-1-pillWidth-ansi.StringWidth(right)-1, 1)
 	name = ansi.Truncate(name, nameWidth, "…")
-	gap := strings.Repeat(" ", max(width-badgeWidth-1-ansi.StringWidth(name)-ansi.StringWidth(right), 0))
+	gap := strings.Repeat(" ", max(width-badgeWidth-1-pillWidth-ansi.StringWidth(name)-ansi.StringWidth(right), 0))
 
 	if cursor {
 		nameSel := selStyle
@@ -252,7 +261,7 @@ func renderRow(r row, width int, cursor bool, mk mark, marked bool, query string
 			barSel = nameSel // the bullet matches the name's color
 		}
 		return barSel.Render(bar) +
-			selStyle.Bold(false).Render(badge) + selStyle.Render(" ") + highlight(name, query, nameSel, true) + selStyle.Render(gap) + countSel.Render(right)
+			selStyle.Render(badge) + selStyle.Render(" ") + pillCell(pillPlain, selStyle) + highlight(name, query, nameSel, true) + selStyle.Render(gap) + countSel.Render(right)
 	}
 	nameStyle := lipgloss.NewStyle()
 	switch {
@@ -262,7 +271,7 @@ func renderRow(r row, width int, cursor bool, mk mark, marked bool, query string
 		nameStyle = lipgloss.NewStyle().Foreground(overdueColor)
 	}
 	return markerStyle.Render(bar) + lipgloss.NewStyle().Foreground(badgeColor).Render(badge) + " " +
-		highlight(name, query, nameStyle, false) + gap + countStyle.Render(right)
+		pillCell(pill, lipgloss.NewStyle()) + highlight(name, query, nameStyle, false) + gap + countStyle.Render(right)
 }
 
 // Search highlight backgrounds, as in lazytask: teal on the cursor row so
@@ -300,4 +309,13 @@ func highlight(s, query string, base lipgloss.Style, onCursor bool) string {
 		i = idx + len(query)
 	}
 	return b.String()
+}
+
+// pillCell is pill followed by the space that separates it from the name, or
+// nothing when there is no pill. gapStyle draws the space.
+func pillCell(pill string, gapStyle lipgloss.Style) string {
+	if pill == "" {
+		return ""
+	}
+	return pill + gapStyle.Render(" ")
 }
