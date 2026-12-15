@@ -15,6 +15,13 @@ const Default = "vi"
 // value may carry arguments, such as "code --wait". The caller sets stdio or
 // hands the command to a terminal-aware runner.
 func Command(path string, env []string) (*exec.Cmd, error) {
+	return CommandAt(path, env, 0)
+}
+
+// CommandAt is Command with the cursor placed on line (1-based) when the
+// editor is vi, vim or nvim. A line below 1, or any other editor, opens the
+// file with the editor's own default cursor.
+func CommandAt(path string, env []string, line int) (*exec.Cmd, error) {
 	if path == "" {
 		return nil, errors.New("no file to edit")
 	}
@@ -22,7 +29,11 @@ func Command(path string, env []string) (*exec.Cmd, error) {
 	if len(fields) == 0 {
 		fields = []string{Default}
 	}
-	args := append(append([]string{}, fields[1:]...), path)
+	args := append([]string{}, fields[1:]...)
+	if line > 0 && supportsLine(fields) {
+		args = append(args, lineArg(line))
+	}
+	args = append(args, path)
 	return exec.Command(fields[0], args...), nil
 }
 

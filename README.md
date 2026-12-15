@@ -223,7 +223,7 @@ In every picker, type to narrow the list (words separated by spaces must all mat
 | `r` | Rename, updating references in other notes |
 | `K` | Set the kind |
 | `m` `m` | Press `m` twice in a row to mark the selected note with an orange bullet in the first column of its row (a selected, yanked or cut row shows its bar instead), or clear the mark. Notes only. A mark follows the note's `uid` (one is added to the note when it has none) and is kept in `.para-marks`, a hidden file at the notebook root, so marks travel with the notebook (git sync, backups). Marks an older para kept in the state database move into that file the first time the notebook opens |
-| `e` | Edit in `$EDITOR` |
+| `e` | Edit in `$EDITOR`. With vi, vim or nvim the cursor starts 2 lines below the frontmatter; para adds blank lines to the file first if they are missing |
 | `/` then `n` / `N` | Search names, then step through the matches |
 | `.` | Show hidden files |
 

@@ -25,7 +25,11 @@ func (m model) edit(rel string) tea.Cmd {
 	if err != nil {
 		return failEdit(rel, err)
 	}
-	cmd, err := editor.Command(path, os.Environ())
+	line, err := editor.PrepareCursor(path)
+	if err != nil {
+		return failEdit(rel, err)
+	}
+	cmd, err := editor.CommandAt(path, os.Environ(), line)
 	if err != nil {
 		return failEdit(rel, err)
 	}
