@@ -341,8 +341,14 @@ func (m Model) navigate(msg tea.KeyMsg) Model {
 		m.showHidden = !m.showHidden
 		m = m.Reload()
 	case "[":
+		if m.active == 0 {
+			return m
+		}
 		return m.switchTab(m.active - 1)
 	case "]":
+		if m.active == len(tabDefs)-1 {
+			return m
+		}
 		return m.switchTab(m.active + 1)
 	}
 	return m
