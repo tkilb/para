@@ -23,11 +23,10 @@ import (
 // statusDuration is how long a success message stays in the status bar.
 const statusDuration = 5 * time.Second
 
-// importDoneMsg arrives when an import or a re-run ends.
+// importDoneMsg arrives when an import ends.
 type importDoneMsg struct {
 	// store is the notebook it ran in, which may no longer be the open one.
 	store  store.Store
-	rerun  bool
 	result digest.Result
 	err    error
 	// early is set when it failed before anything was written.
@@ -37,20 +36,15 @@ type importDoneMsg struct {
 // statusClearMsg arrives statusDuration after a status message was shown.
 type statusClearMsg struct{ id int }
 
-// importKey handles I. On an IMPORT_ folder, or anything inside one, it runs
-// that import again at once; anywhere else it asks what to import.
+// importKey handles I: it asks what to import. Every import writes a new
+// IMPORT_ folder, even with the cursor on an existing one, which is never
+// changed.
 //
 // With the agent import off, I still saves an image, which never goes to the
-// agent; only text, web pages and re-runs need digest.enabled.
+// agent; only text and web pages need digest.enabled.
 func (m model) importKey() (model, tea.Cmd) {
 	if m.importing > 0 {
 		return m.notify(popup.Info, "An import is already running."), nil
-	}
-	if folder, ok := m.cursorImportFolder(); ok {
-		if !m.digest.Enabled {
-			return m.notify(popup.Info, importOffNotice), nil
-		}
-		return m.startRerun(folder)
 	}
 	return m.openImportPrompt()
 }
@@ -69,17 +63,6 @@ func (m model) pasteAttachment() model {
 
 // importOffNotice says why a text import did not run.
 const importOffNotice = "Import is off. Set digest: enabled: true in the config file to turn it on. Imported content is then sent to the agent command."
-
-// cursorImportFolder is the import folder under the PARA cursor, or the one
-// PARA is showing.
-func (m model) cursorImportFolder() (string, bool) {
-	if entry, ok := m.para.Selected(); ok {
-		if folder, found := digest.FindImportFolder(entry.Rel); found {
-			return folder, true
-		}
-	}
-	return digest.FindImportFolder(m.para.Dir())
-}
 
 // openImportPrompt opens the one box that takes the clipboard (empty), a web
 // address or a file path, with a preview line and Tab completion.
@@ -133,7 +116,7 @@ func (m model) startImport(text, inbox string) (model, tea.Cmd) {
 		}
 		return loader.ReadFile(loader.ResolveFile(in.Value, inbox))
 	}
-	return m.runImport("Importing…", false, func(ctx context.Context, dg digest.Digester, st store.Store, kind store.Kind) (digest.Result, error, bool) {
+	return m.runImport("Importing…", func(ctx context.Context, dg digest.Digester, st store.Store, kind store.Kind) (digest.Result, error, bool) {
 		src, err := load(ctx)
 		if err != nil {
 			return digest.Result{}, err, true
@@ -143,27 +126,19 @@ func (m model) startImport(text, inbox string) (model, tea.Cmd) {
 	})
 }
 
-// startRerun runs the import in folder again.
-func (m model) startRerun(folder string) (model, tea.Cmd) {
-	return m.runImport("Re-running "+filepath.Base(folder)+"…", true, func(ctx context.Context, dg digest.Digester, st store.Store, kind store.Kind) (digest.Result, error, bool) {
-		res, err := digest.Rerun(ctx, st, time.Now(), kind, dg, folder)
-		return res, err, false
-	})
-}
-
 // runImport shows label in the status bar and returns the command that runs
 // the import in the background: it builds the agent from the config, then
 // calls run. The notebook and settings are captured now, so switching
 // notebooks meanwhile cannot send the files to the wrong one.
-func (m model) runImport(label string, rerun bool, run func(context.Context, digest.Digester, store.Store, store.Kind) (digest.Result, error, bool)) (model, tea.Cmd) {
-	return m.runImportWithPrompt(label, rerun, "", run)
+func (m model) runImport(label string, run func(context.Context, digest.Digester, store.Store, store.Kind) (digest.Result, error, bool)) (model, tea.Cmd) {
+	return m.runImportWithPrompt(label, "", run)
 }
 
 func (m model) runImportWithCustomPrompt(label, customPrompt string, run func(context.Context, digest.Digester, store.Store, store.Kind) (digest.Result, error, bool)) (model, tea.Cmd) {
-	return m.runImportWithPrompt(label, false, customPrompt, run)
+	return m.runImportWithPrompt(label, customPrompt, run)
 }
 
-func (m model) runImportWithPrompt(label string, rerun bool, customPrompt string, run func(context.Context, digest.Digester, store.Store, store.Kind) (digest.Result, error, bool)) (model, tea.Cmd) {
+func (m model) runImportWithPrompt(label string, customPrompt string, run func(context.Context, digest.Digester, store.Store, store.Kind) (digest.Result, error, bool)) (model, tea.Cmd) {
 	m.importing++
 	m.importLabel = label
 	st, cfg, sources, kind := m.store, m.digest, m.sources, digest.ImportKind()
@@ -172,10 +147,10 @@ func (m model) runImportWithPrompt(label string, rerun bool, customPrompt string
 		ctx := context.Background()
 		dg, err := newDigesterWithPrompt(cfg, sources, customPrompt, agent, agentErr)
 		if err != nil {
-			return importDoneMsg{store: st, rerun: rerun, err: err, early: true}
+			return importDoneMsg{store: st, err: err, early: true}
 		}
 		res, err, early := run(ctx, dg, st, kind)
-		return importDoneMsg{store: st, rerun: rerun, result: res, err: err, early: early}
+		return importDoneMsg{store: st, result: res, err: err, early: early}
 	}
 }
 
@@ -236,11 +211,7 @@ func (m model) finishImport(msg importDoneMsg) (model, tea.Cmd) {
 	if msg.err != nil {
 		return m.notify(popup.Error, importFailure(msg)), nil
 	}
-	verb := "Imported"
-	if msg.rerun {
-		verb = "Re-ran"
-	}
-	return m.setStatus(fmt.Sprintf("%s: %s (%s)", verb, filepath.Base(res.Rel), fileCount(len(res.Files))))
+	return m.setStatus(fmt.Sprintf("Imported: %s (%s)", filepath.Base(res.Rel), fileCount(len(res.Files))))
 }
 
 // importFailure says why an import failed and what was kept.
@@ -249,12 +220,10 @@ func importFailure(msg importDoneMsg) string {
 	switch {
 	case msg.early:
 		return "Could not import: " + why
-	case msg.rerun && msg.result.Rel == "":
-		return "Could not re-run the import: " + why + " The folder is unchanged."
 	case msg.result.Rel == "":
 		return "Could not import: " + why
 	}
-	return fmt.Sprintf("The import did not finish: %s The source is saved in %s; press I on that folder to try again.", why, filepath.ToSlash(msg.result.Rel))
+	return fmt.Sprintf("The import did not finish: %s The source is saved in %s.", why, filepath.ToSlash(msg.result.Rel))
 }
 
 func fileCount(n int) string {

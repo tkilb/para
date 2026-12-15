@@ -64,8 +64,6 @@ type Folder struct {
 	src  loader.Source
 	acts []undo.Action
 	done bool
-	// keepName stops Finish renaming the folder, for a re-run.
-	keepName bool
 }
 
 // Result describes a finished import.
@@ -197,7 +195,7 @@ func (f *Folder) create(name string, data []byte) error {
 }
 
 // storedText is text as _source.md holds it and as the agent receives it, so
-// a first run and a re-run see the same input: with a final line break.
+// the agent always sees the same input: with a final line break.
 func storedText(text string) string {
 	if strings.HasSuffix(text, "\n") {
 		return text
@@ -241,7 +239,7 @@ func (f *Folder) setSourceProps(source string, people []string) error {
 // added when that is taken. An empty or unchanged name does nothing.
 func (f *Folder) renameToTopic(topic string) error {
 	name := cleanName(topic)
-	if name == "" || f.keepName {
+	if name == "" {
 		return nil
 	}
 	want := FolderPrefix + f.now.Format(dayLayout) + " " + name

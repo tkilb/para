@@ -1,7 +1,6 @@
 package digest
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -110,21 +109,6 @@ func TestFinishCleansPeopleFromAHandMadeDigest(t *testing.T) {
 	res, err := f.Finish(Digest{Notes: []Note{{Title: "Scope", Body: "text"}}, People: []string{"Tyler Kilburn", "tyler k"}})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Tyler K."}, peopleOf(t, root, res.Rel+"/Scope.md"))
-}
-
-func TestRerunReplacesPeople(t *testing.T) {
-	root, s := newStore(t)
-	first, err := Import(context.Background(), s, day, importKind,
-		&scripted{answers: []Digest{{Topic: "Kickoff", Source: "meeting", Notes: []Note{{Title: "Scope", Body: "x"}}, People: []string{"Tyler K."}}}},
-		fileSource("Kickoff", "text"))
-	require.NoError(t, err)
-
-	_, err = Rerun(context.Background(), s, day, importKind,
-		&scripted{answers: []Digest{{Topic: "Kickoff", Source: "meeting", Notes: []Note{{Title: "Scope", Body: "x"}}, People: []string{"Amber D."}}}},
-		first.Rel)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"Amber D."}, peopleOf(t, root, first.Rel+"/Scope.md"))
-	assert.Equal(t, []string{"Amber D."}, peopleOf(t, root, first.Rel+"/_source.md"))
 }
 
 func TestConcatUnionsPeopleOfTheParts(t *testing.T) {
